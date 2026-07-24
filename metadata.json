@@ -1,0 +1,6 @@
+{
+  "name": "CareVoice AI",
+  "description": "Voice-First Intelligent Healthcare & Family Assistance Platform for Senior Citizens in English and Bangla",
+  "requestFramePermissions": ["microphone", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
