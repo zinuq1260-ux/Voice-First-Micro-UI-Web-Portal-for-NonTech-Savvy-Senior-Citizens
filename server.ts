@@ -1,6 +1,6 @@
 import express from "express";
 import path from "path";
-import { GoogleGenAI, LiveServerMessage, Modality } from "@google/genai";
+import { GoogleGenAI, LiveServerMessage, Modality, Type } from "@google/genai";
 import { WebSocketServer } from "ws";
 import dotenv from "dotenv";
 
@@ -11,7 +11,8 @@ dotenv.config();
 const app = express();
 const PORT = 3000;
 
-app.use(express.json());
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // In-memory database structure with persistent file-backed user authentication and multi-tenant isolation
 interface UserRecord {
@@ -21,9 +22,12 @@ interface UserRecord {
   password: string;
   role: 'senior' | 'family';
   createdAt: string;
+  linkedSeniorEmail?: string;
+  linkedSeniorId?: string;
 }
 
 interface LocationRecord {
+  userId?: string;
   latitude: number;
   longitude: number;
   accuracy: number;
@@ -39,6 +43,8 @@ interface UserDataStore {
   contacts: any[];
   memories: any[];
   emergencyLogs: any[];
+  moodTrends: any[];
+  voiceMessages: any[];
   lastKnownLocation?: LocationRecord;
 }
 
@@ -85,6 +91,7 @@ function getUserStore(userId: string): UserDataStore {
       contacts: [],
       memories: [],
       emergencyLogs: [],
+moodTrends: [], voiceMessages: [],
       lastKnownLocation: {
         latitude: 23.8103,
         longitude: 90.4125,
@@ -99,22 +106,49 @@ function getUserStore(userId: string): UserDataStore {
   return userStore[userId];
 }
 
-// Middleware or helper to extract userId from request
-function getUserId(req: express.Request): string {
-  const authHeader = req.headers.authorization;
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    return authHeader.substring(7);
+// Global auth middleware for isolated data access
+app.use('/api', (req, res, next) => {
+  // Skip auth checks for auth endpoints
+  if (req.path.startsWith('/auth') || req.path === '/health') {
+    return next();
   }
-  const customHeader = req.headers['x-user-id'] as string;
-  if (customHeader) return customHeader;
-  const queryUserId = req.query.userId as string;
-  if (queryUserId) return queryUserId;
+  
+  const authHeader = req.headers.authorization;
+  let token = null;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    token = authHeader.substring(7);
+  } else if (req.headers['x-user-id']) {
+    token = req.headers['x-user-id'] as string;
+  } else if (req.query.userId) {
+    token = req.query.userId as string;
+  }
+
+  if (!token || token === 'default-guest-user' || token === 'null') {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const user = users.find(u => u.id === token);
+  if (!user) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  // Resolve store access: family members access their linked senior's store
+  (req as any).storeId = (user.role === 'family' && user.linkedSeniorId) ? user.linkedSeniorId : user.id;
+  next();
+});
+
+// Helper to extract resolved storeId from request
+function getUserId(req: express.Request): string {
+  if ((req as any).storeId) {
+    return (req as any).storeId;
+  }
+  // Fallback (shouldn't happen for protected routes)
   return 'default-guest-user';
 }
 
 // AUTH API ENDPOINTS
 app.post("/api/auth/register", (req, res) => {
-  const { name, email, password, role } = req.body;
+  const { name, email, password, role, linkedSeniorEmail } = req.body;
   if (!name || !email || !password) {
     return res.status(400).json({ error: "Name, email, and password are required." });
   }
@@ -124,13 +158,24 @@ app.post("/api/auth/register", (req, res) => {
     return res.status(400).json({ error: "An account with this email already exists." });
   }
 
+  let linkedSeniorId: string | undefined;
+  if (role === 'family' && linkedSeniorEmail) {
+    const senior = users.find(u => u.email.toLowerCase() === linkedSeniorEmail.toLowerCase() && u.role === 'senior');
+    if (!senior) {
+      return res.status(400).json({ error: "No senior account found with that email." });
+    }
+    linkedSeniorId = senior.id;
+  }
+
   const newUser: UserRecord = {
     id: "usr_" + Date.now() + "_" + Math.random().toString(36).substr(2, 4),
     name: name.trim(),
     email: email.trim().toLowerCase(),
     password: password.trim(),
     role: role || 'senior',
-    createdAt: new Date().toISOString()
+    createdAt: new Date().toISOString(),
+    linkedSeniorEmail: role === 'family' ? linkedSeniorEmail : undefined,
+    linkedSeniorId
   };
 
   users.push(newUser);
@@ -178,12 +223,147 @@ app.delete("/api/data/all", (req, res) => {
     reminders: [],
     contacts: [],
     memories: [],
-    emergencyLogs: []
-  };
+    emergencyLogs: [], moodTrends: [], voiceMessages: [] };
   res.json({ success: true, message: "All user data deleted successfully" });
 });
 
 // User-isolated API endpoints
+
+app.get("/api/voice-messages", (req, res) => {
+  const userId = getUserId(req);
+  const store = getUserStore(userId);
+  res.json(store.voiceMessages || []);
+});
+
+app.post("/api/voice-messages", (req, res) => {
+  const userId = getUserId(req);
+  const { audioData, sender } = req.body;
+  if (!audioData) return res.status(400).json({ error: "Audio data is required" });
+  
+  const store = getUserStore(userId);
+  if (!store.voiceMessages) store.voiceMessages = [];
+  
+  const newMsg = {
+    id: Date.now().toString(),
+    userId,
+    sender: sender || 'senior',
+    audioData: audioData,
+    timestamp: new Date().toISOString(),
+    read: false
+  };
+  
+  store.voiceMessages.push(newMsg);
+  saveDbToDisk();
+  res.json(newMsg);
+});
+
+
+app.get("/api/voice-messages/summary", async (req, res) => {
+  const userId = getUserId(req);
+  const store = getUserStore(userId);
+  const messages = store.voiceMessages || [];
+  
+  if (messages.length === 0) {
+    return res.json({ summary: "No messages to summarize." });
+  }
+
+  // Get last 10 messages
+  const lastMessages = messages.slice(-10);
+  
+  try {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      return res.status(500).json({ error: "Gemini API key is not configured." });
+    }
+    
+    const ai = new GoogleGenAI({ apiKey });
+    
+    // Format contents
+    const parts = [];
+    parts.push({ text: "Please summarize the following conversation based on these short voice messages. The messages are ordered chronologically. Sender information is provided before each audio clip." });
+    
+    for (const msg of lastMessages) {
+      parts.push({ text: `[Message from ${msg.sender === 'senior' ? 'Senior' : 'Family Member'}]` });
+      
+      if (msg.audioData) {
+        // extract base64 data and mime type
+        const match = msg.audioData.match(/^data:(audio\/[a-zA-Z0-9.-]+);base64,(.*)$/);
+        if (match) {
+          parts.push({
+            inlineData: {
+              mimeType: match[1],
+              data: match[2]
+            }
+          });
+        }
+      }
+    }
+    
+    parts.push({ text: "Provide a concise summary of the key points discussed in these messages." });
+    
+    const response = await ai.models.generateContent({
+      model: "gemini-3.1-pro-preview",
+      contents: parts
+    });
+    
+    return res.json({ summary: response.text });
+  } catch (err: any) {
+    console.error("Error summarizing voice messages:", err);
+    return res.status(500).json({ error: "Failed to generate summary: " + (err.message || "Unknown error") });
+  }
+});
+
+app.put("/api/voice-messages/:id/read", (req, res) => {
+  const userId = getUserId(req);
+  const store = getUserStore(userId);
+  if (!store.voiceMessages) store.voiceMessages = [];
+  
+  const msg = store.voiceMessages.find(m => m.id === req.params.id);
+  if (msg) {
+    msg.read = true;
+    saveDbToDisk();
+  }
+  res.json({ success: true });
+});
+
+
+app.put("/api/voice-messages/:id/archive", (req, res) => {
+  const userId = getUserId(req);
+  const store = getUserStore(userId);
+  if (!store.voiceMessages) store.voiceMessages = [];
+  
+  const msg = store.voiceMessages.find(m => m.id === req.params.id);
+  if (msg) {
+    msg.archived = true;
+    saveDbToDisk();
+  }
+  res.json({ success: true });
+});
+
+app.put("/api/voice-messages/:id/unarchive", (req, res) => {
+  const userId = getUserId(req);
+  const store = getUserStore(userId);
+  if (!store.voiceMessages) store.voiceMessages = [];
+  
+  const msg = store.voiceMessages.find(m => m.id === req.params.id);
+  if (msg) {
+    msg.archived = false;
+    saveDbToDisk();
+  }
+  res.json({ success: true });
+});
+
+app.delete("/api/voice-messages/:id", (req, res) => {
+  const userId = getUserId(req);
+  const store = getUserStore(userId);
+  if (!store.voiceMessages) store.voiceMessages = [];
+  
+  store.voiceMessages = store.voiceMessages.filter(m => m.id !== req.params.id);
+  saveDbToDisk();
+  res.json({ success: true });
+});
+
+
 app.get("/api/health", (req, res) => {
   res.json({ status: "ok", service: "CareVoice AI Server", registeredUsers: users.length });
 });
@@ -197,7 +377,7 @@ app.get("/api/medicines", (req, res) => {
 app.post("/api/medicines", (req, res) => {
   const userId = getUserId(req);
   const store = getUserStore(userId);
-  const newMed = { id: Date.now().toString(), taken: false, ...req.body };
+  const newMed = { id: Date.now().toString(), userId, taken: false, ...req.body };
   store.medicines.push(newMed);
   saveDbToDisk();
   res.status(201).json(newMed);
@@ -240,7 +420,7 @@ app.get("/api/reminders", (req, res) => {
 app.post("/api/reminders", (req, res) => {
   const userId = getUserId(req);
   const store = getUserStore(userId);
-  const newRem = { id: "r" + Date.now(), completed: false, ...req.body };
+  const newRem = { id: "r" + Date.now(), userId, completed: false, ...req.body };
   store.reminders.push(newRem);
   saveDbToDisk();
   res.status(201).json(newRem);
@@ -281,7 +461,7 @@ app.get("/api/contacts", (req, res) => {
 app.post("/api/contacts", (req, res) => {
   const userId = getUserId(req);
   const store = getUserStore(userId);
-  const newContact = { id: "c" + Date.now(), ...req.body };
+  const newContact = { id: "c" + Date.now(), userId, ...req.body };
   store.contacts.push(newContact);
   saveDbToDisk();
   res.status(201).json(newContact);
@@ -296,7 +476,7 @@ app.get("/api/memories", (req, res) => {
 app.post("/api/memories", (req, res) => {
   const userId = getUserId(req);
   const store = getUserStore(userId);
-  const newMem = { id: "m" + Date.now(), timestamp: new Date().toISOString().split('T')[0], ...req.body };
+  const newMem = { id: "m" + Date.now(), userId, timestamp: new Date().toISOString().split('T')[0], ...req.body };
   store.memories.push(newMem);
   res.status(201).json(newMem);
 });
@@ -330,6 +510,7 @@ app.post("/api/emergency/trigger", (req, res) => {
   const store = getUserStore(userId);
   const log = {
     id: "e" + Date.now(),
+    userId,
     timestamp: new Date().toISOString(),
     trigger: req.body.trigger || "Senior Voice / Button SOS Alert",
     status: "ACTIVE EMERGENCY",
@@ -362,6 +543,7 @@ app.post("/api/location/update", (req, res) => {
   }
 
   store.lastKnownLocation = {
+    userId,
     latitude: Number(latitude),
     longitude: Number(longitude),
     accuracy: Number(accuracy) || 10,
@@ -450,9 +632,33 @@ Current user state:
     const chat = ai.chats.create({
       model: 'gemini-3.6-flash',
       config: {
-        systemInstruction,
-        temperature: 0.7,
-      },
+          responseModalities: [Modality.AUDIO],
+          speechConfig: {
+            voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } },
+          },
+          tools: [{
+            functionDeclarations: [{
+              name: "log_senior_mood",
+              description: "Log the senior's mood based on their voice and words during the conversation.",
+              parameters: {
+                type: Type.OBJECT,
+                properties: {
+                  sentiment: { type: Type.STRING, description: "One of: Happy, Neutral, Sad, Anxious, Angry" },
+                  score: { type: Type.INTEGER, description: "Score from 1 (extremely negative) to 100 (extremely positive)" }
+                },
+                required: ["sentiment", "score"]
+              }
+            }]
+          }],
+          systemInstruction: `You are CareVoice AI, a compassionate, warm, human-like virtual caregiver for senior citizens in Bangladesh.
+Your tone is extremely polite, respectful, warm, reassuring, and clear.
+LANGUAGE RULE:
+You MUST speak in pure, elegant, polite, and natural Bengali (বিশুদ্ধ, মার্জিত ও মিষ্টি বাংলা ভাষা).
+Always address the senior respectfully as 'আপনি'.
+Use simple, clear Bengali sentences so the elderly user can hear and understand easily without confusion.
+Keep responses short, soothing, and direct.
+IMPORTANT: Whenever you detect a distinct mood from the user's voice or words, silently call the 'log_senior_mood' tool to track their emotional state. Call this at least once per session.`,
+        },
       history: chatHistory
     });
 
@@ -470,6 +676,67 @@ Current user state:
 });
 
 // Vite middleware setup for development and production
+
+app.post("/api/mood/analyze", async (req, res) => {
+  const { text } = req.body;
+  const userId = getUserId(req);
+  
+  if (!text) return res.status(400).json({ error: "Text is required" });
+  
+  try {
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+    const response = await ai.models.generateContent({
+      model: "gemini-3.1-pro-preview",
+      contents: `Analyze the sentiment of this senior citizen's input: "${text}". 
+Respond ONLY with a valid JSON object in this exact format:
+{"sentiment": "Happy", "score": 85}
+The sentiment must be one of: "Happy", "Neutral", "Sad", "Anxious", "Angry".
+The score must be a number between 1 (extremely negative) and 100 (extremely positive).`
+    });
+    
+    const output = response.text || "";
+    let data;
+    try {
+      const jsonStr = output.substring(output.indexOf('{'), output.lastIndexOf('}') + 1);
+      data = JSON.parse(jsonStr);
+    } catch(e) {
+      data = { sentiment: "Neutral", score: 50 };
+    }
+    
+    const store = getUserStore(userId);
+    if (!store.moodTrends) store.moodTrends = [];
+    
+    const todayDate = new Date().toISOString().split('T')[0];
+    
+    const existingIndex = store.moodTrends.findIndex((m: any) => m.date === todayDate);
+    if (existingIndex >= 0) {
+       const existing = store.moodTrends[existingIndex];
+       existing.score = Math.round((existing.score + data.score) / 2);
+       existing.sentiment = data.sentiment;
+    } else {
+       store.moodTrends.push({
+         date: todayDate,
+         sentiment: data.sentiment,
+         score: data.score
+       });
+    }
+    
+    if (store.moodTrends.length > 14) {
+      store.moodTrends.shift();
+    }
+    
+    saveDbToDisk();
+    return res.json({ success: true, mood: data });
+  } catch(e: any) {
+    return res.status(500).json({ error: e.message });
+  }
+});
+
+app.get("/api/mood/trends", (req, res) => {
+  const userId = getUserId(req);
+  const store = getUserStore(userId);
+  res.json(store.moodTrends || []);
+});
 async function startServer() {
   if (process.env.NODE_ENV !== "production") {
     const { createServer: createViteServer } = await import("vite");
@@ -493,8 +760,17 @@ async function startServer() {
   // WebSocket Server for Gemini 3.1 Live API Audio streaming
   const wss = new WebSocketServer({ server, path: '/api/live-ws' });
 
-  wss.on("connection", async (clientWs) => {
+  wss.on("connection", async (clientWs, req) => {
     console.log("Client connected to Gemini Live WebSocket");
+    const url = new URL(req.url, `http://${req.headers.host}`);
+    let userId = url.searchParams.get("token") || "default-guest-user";
+    
+    // Resolve Family -> Senior linked ID if needed
+    const user = users.find(u => u.id === userId);
+    if (user && user.role === 'family' && user.linkedSeniorId) {
+      userId = user.linkedSeniorId;
+    }
+
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       const errMsg = "Gemini API Key missing! For local (VS Code): create a .env file with GEMINI_API_KEY. For online servers (Vercel/Render): add GEMINI_API_KEY in Environment Variables settings.";
@@ -531,6 +807,42 @@ Keep responses short, soothing, and direct.`,
         },
         callbacks: {
           onmessage: (message: LiveServerMessage) => {
+            if (message.toolCall) {
+               message.toolCall.functionCalls.forEach(call => {
+                  if (call.name === "log_senior_mood") {
+                     const args = call.args;
+                     const store = getUserStore(userId);
+                     if (!store.moodTrends) store.moodTrends = [];
+                     
+                     const todayDate = new Date().toISOString().split('T')[0];
+                     const existingIndex = store.moodTrends.findIndex(m => m.date === todayDate);
+                     if (existingIndex >= 0) {
+                        const existing = store.moodTrends[existingIndex];
+                        existing.score = Math.round((existing.score + (args.score || 50)) / 2);
+                        existing.sentiment = args.sentiment || 'Neutral';
+                     } else {
+                        store.moodTrends.push({
+                          date: todayDate,
+                          sentiment: args.sentiment || 'Neutral',
+                          score: args.score || 50
+                        });
+                     }
+                     if (store.moodTrends.length > 14) store.moodTrends.shift();
+                     saveDbToDisk();
+                     
+                     // @ts-ignore
+session.sendRealtimeInput([{
+                       toolResponse: {
+                         functionResponses: [{
+                           id: call.id,
+                           name: call.name,
+                           response: { result: "logged successfully" }
+                         }]
+                       }
+                     }]);
+                  }
+               });
+            }
             const audio = message.serverContent?.modelTurn?.parts[0]?.inlineData?.data;
             if (audio) {
               clientWs.send(JSON.stringify({ audio }));

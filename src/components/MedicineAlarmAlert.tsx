@@ -169,38 +169,27 @@ export const MedicineAlarmAlert: React.FC<MedicineAlarmAlertProps> = ({
       }
 
       const utterance = new SpeechSynthesisUtterance(text);
-
-      const voices = window.speechSynthesis.getVoices();
-      const langPrefix = language === 'bn' ? 'bn' : 'en';
-      const langVoices = voices.filter(v => v.lang.toLowerCase().startsWith(langPrefix));
-
-      if (language === 'bn') {
-        const bdVoice = langVoices.find(v => v.lang === 'bn-BD');
-        utterance.lang = bdVoice ? 'bn-BD' : 'bn-IN';
-      } else {
-        utterance.lang = 'en-US';
-      }
-
+      utterance.lang = language === 'bn' ? 'bn-BD' : 'en-US';
       utterance.pitch = voiceGender === 'female' ? 1.15 : 0.85;
       utterance.rate = speechRate;
       utterance.volume = Math.min(voiceVolume, 1.0);
 
-      if (voiceGender === 'female') {
-        const fVoice = langVoices.find(v => 
-          v.name.toLowerCase().includes('female') || 
-          v.name.toLowerCase().includes('google bangla') || 
-          v.name.toLowerCase().includes('zira') || 
-          v.name.toLowerCase().includes('heera')
-        ) || langVoices[0];
-        if (fVoice) utterance.voice = fVoice;
+      const voices = window.speechSynthesis.getVoices();
+      const langPrefix = language === 'bn' ? 'bn' : 'en';
+      const langVoices = voices.filter(v => 
+        v.lang.toLowerCase().startsWith(langPrefix) || 
+        (language === 'bn' && (v.name.toLowerCase().includes('bangla') || v.name.toLowerCase().includes('bengali') || v.lang.toLowerCase().includes('bn')))
+      );
+
+      if (language === 'bn') {
+        const bdVoice = langVoices.find(v => v.lang.includes('bn') || v.name.toLowerCase().includes('bangla') || v.name.toLowerCase().includes('bengali')) || voices.find(v => v.lang.includes('bn'));
+        if (bdVoice) utterance.voice = bdVoice;
       } else {
-        const mVoice = langVoices.find(v => 
-          v.name.toLowerCase().includes('male') || 
-          v.name.toLowerCase().includes('david') || 
-          v.name.toLowerCase().includes('ravi') || 
-          v.name.toLowerCase().includes('hemant')
-        ) || langVoices[1] || langVoices[0];
-        if (mVoice) utterance.voice = mVoice;
+        if (langVoices[0]) utterance.voice = langVoices[0];
+      }
+
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
       }
 
       window.speechSynthesis.speak(utterance);

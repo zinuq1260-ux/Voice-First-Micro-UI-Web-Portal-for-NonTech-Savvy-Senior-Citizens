@@ -11,32 +11,46 @@ import { MedicineAlarmAlert } from './components/MedicineAlarmAlert';
 import { FloatingVoiceButton } from './components/FloatingVoiceButton';
 import { useWelcomeSpeech } from './hooks/useWelcomeSpeech';
 import { Language, UserRole, User, Medicine, Reminder, Contact, EmergencyLog, VoiceGender, LocationRecord } from './types';
+import { api, authStorage } from './services/api';
 
 export default function App() {
   const [role, setRole] = useState<UserRole>('senior');
   const [language, setLanguage] = useState<Language>('en');
+
+  // User Auth State
+  const [user, setUser] = useState<User | null>(() => authStorage.getUser());
+  const [authToken, setAuthToken] = useState<string | null>(() => authStorage.getToken());
+
+  // Sync API Credentials
+  useEffect(() => {
+    api.setCredentials(authToken, user ? user.id : null);
+  }, [authToken, user]);
   
   // Voice Gender preference ('female' | 'male')
   const [voiceGender, setVoiceGenderState] = useState<VoiceGender>(() => {
-    return (localStorage.getItem('carevoice_voice_gender') as VoiceGender) || 'female';
+    const activeUser = authStorage.getUser();
+    return api.getVoiceGender(activeUser ? activeUser.id : null);
   });
 
   const setVoiceGender = (gender: VoiceGender) => {
     setVoiceGenderState(gender);
-    localStorage.setItem('carevoice_voice_gender', gender);
+    api.setVoiceGender(gender, user ? user.id : null);
   };
 
   // Accessibility & Settings State
   const [textSize, setTextSizeState] = useState<'low' | 'normal' | 'large' | 'xlarge' | 'ultra'>(() => {
-    return (localStorage.getItem('carevoice_text_size') as any) || 'large';
+    const activeUser = authStorage.getUser();
+    return api.getTextSize(activeUser ? activeUser.id : null);
   });
   
   const [voiceVolume, setVoiceVolumeState] = useState<number>(() => {
-    return parseFloat(localStorage.getItem('carevoice_voice_volume') || '1.5');
+    const activeUser = authStorage.getUser();
+    return api.getVoiceVolume(activeUser ? activeUser.id : null);
   });
 
   const [speechRate, setSpeechRateState] = useState<number>(() => {
-    return parseFloat(localStorage.getItem('carevoice_speech_rate') || '1.0');
+    const activeUser = authStorage.getUser();
+    return api.getSpeechRate(activeUser ? activeUser.id : null);
   });
 
   // Welcome speech hook on app first load
@@ -53,27 +67,18 @@ export default function App() {
   // Setters with LocalStorage persistence
   const setTextSize = (size: 'low' | 'normal' | 'large' | 'xlarge' | 'ultra') => {
     setTextSizeState(size);
-    localStorage.setItem('carevoice_text_size', size);
+    api.setTextSize(size, user ? user.id : null);
   };
 
   const setVoiceVolume = (vol: number) => {
     setVoiceVolumeState(vol);
-    localStorage.setItem('carevoice_voice_volume', vol.toString());
+    api.setVoiceVolume(vol, user ? user.id : null);
   };
 
   const setSpeechRate = (rate: number) => {
     setSpeechRateState(rate);
-    localStorage.setItem('carevoice_speech_rate', rate.toString());
+    api.setSpeechRate(rate, user ? user.id : null);
   };
-
-  // User Auth State
-  const [user, setUser] = useState<User | null>(() => {
-    const savedUser = localStorage.getItem('carevoice_user');
-    return savedUser ? JSON.parse(savedUser) : null;
-  });
-  const [authToken, setAuthToken] = useState<string | null>(() => {
-    return localStorage.getItem('carevoice_token') || null;
-  });
 
   // App Data
   const [medicines, setMedicines] = useState<Medicine[]>([]);
@@ -82,6 +87,40 @@ export default function App() {
   const [emergencyLogs, setEmergencyLogs] = useState<EmergencyLog[]>([]);
   const [activeEmergencyAlert, setActiveEmergencyAlert] = useState<EmergencyLog | null>(null);
   const [locationRecord, setLocationRecord] = useState<LocationRecord | null>(null);
+  const [locationError, setLocationError] = useState<string | null>(null);
+
+  const [unreadVoiceCount, setUnreadVoiceCount] = useState(0);
+
+  useEffect(() => {
+    let lastUnreadIds: string[] = [];
+    let isInitialFetch = true;
+
+    const checkVoiceMessages = async () => {
+      if (!authToken) return;
+      try {
+        const data = await api.fetchVoiceMessages();
+        if (Array.isArray(data)) {
+          const unreadMsgs = data.filter(m => !m.read && m.sender !== role);
+          setUnreadVoiceCount(unreadMsgs.length);
+          
+          const currentUnreadIds = unreadMsgs.map(m => m.id);
+          const newIds = currentUnreadIds.filter(id => !lastUnreadIds.includes(id));
+          
+          if (!isInitialFetch && newIds.length > 0) {
+             const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
+             audio.play().catch(e => console.log('Audio play failed', e));
+          }
+          lastUnreadIds = currentUnreadIds;
+          isInitialFetch = false;
+        }
+      } catch (err) {}
+    };
+
+    checkVoiceMessages();
+    const interval = setInterval(checkVoiceMessages, 3000);
+    return () => clearInterval(interval);
+  }, [role, authToken]);
+
 
   // Modals
   const [isVoiceOpen, setIsVoiceOpen] = useState(false);
@@ -90,19 +129,10 @@ export default function App() {
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
-  const getAuthHeaders = (): Record<string, string> => {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (authToken) {
-      headers['Authorization'] = `Bearer ${authToken}`;
-    }
-    return headers;
-  };
-
   const checkEmergencyStatus = async () => {
+    if (!authToken) return;
     try {
-      const res = await fetch('/api/emergency/status', { headers: getAuthHeaders() });
-      if (!res.ok) return;
-      const data = await res.json();
+      const data = await api.checkEmergencyStatus();
       if (data && data.hasActiveEmergency && data.activeLog) {
         setActiveEmergencyAlert(data.activeLog);
       } else {
@@ -118,12 +148,7 @@ export default function App() {
 
   const handleAcknowledgeEmergency = async () => {
     try {
-      const res = await fetch('/api/emergency/acknowledge', {
-        method: 'POST',
-        headers: getAuthHeaders()
-      });
-      if (!res.ok) return;
-      const data = await res.json();
+      const data = await api.acknowledgeEmergency();
       if (data && data.success) {
         setActiveEmergencyAlert(null);
         if (Array.isArray(data.logs)) setEmergencyLogs(data.logs);
@@ -135,16 +160,7 @@ export default function App() {
 
   const handleTriggerTestSOS = async () => {
     try {
-      const res = await fetch('/api/emergency/trigger', {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
-          trigger: '🚨 Family Portal Test Emergency SOS Alert',
-          timestamp: new Date().toISOString()
-        })
-      });
-      if (!res.ok) return;
-      const data = await res.json();
+      const data = await api.triggerEmergency('🚨 Family Portal Test Emergency SOS Alert');
       if (data && data.id) {
         setActiveEmergencyAlert(data);
         checkEmergencyStatus();
@@ -155,17 +171,17 @@ export default function App() {
   };
 
   const loadUserData = (tokenToUse?: string) => {
-    const headers: Record<string, string> = {};
+    if (!tokenToUse && !authToken) return;
     const tok = tokenToUse || authToken;
     if (tok) {
-      headers['Authorization'] = `Bearer ${tok}`;
+      api.setCredentials(tok, user ? user.id : null);
     }
 
     Promise.all([
-      fetch('/api/medicines', { headers }).then(res => res.ok ? res.json() : []),
-      fetch('/api/reminders', { headers }).then(res => res.ok ? res.json() : []),
-      fetch('/api/contacts', { headers }).then(res => res.ok ? res.json() : []),
-      fetch('/api/emergency/logs', { headers }).then(res => res.ok ? res.json() : [])
+      api.fetchMedicines(),
+      api.fetchReminders(),
+      api.fetchContacts(),
+      api.fetchEmergencyLogs()
     ])
       .then(([meds, rems, conts, logs]) => {
         setMedicines(Array.isArray(meds) ? meds : []);
@@ -180,15 +196,10 @@ export default function App() {
 
   const fetchLastKnownLocation = async () => {
     try {
-      const headers: Record<string, string> = { ...getAuthHeaders(), 'x-family-access': 'true' };
-      const res = await fetch('/api/location/last-known', { headers });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (data && data.success && data.location) {
-        setLocationRecord(data.location);
-      }
+      const location = await api.fetchLastKnownLocation();
+      setLocationRecord(location);
     } catch {
-      // Handle gracefully
+      setLocationRecord(null);
     }
   };
 
@@ -199,6 +210,8 @@ export default function App() {
           const lat = position.coords.latitude;
           const lng = position.coords.longitude;
           const accuracy = position.coords.accuracy;
+          
+          console.log(`[Location] Got new coordinates: ${lat}, ${lng} (Accuracy: ${accuracy}m)`);
 
           let address = `${lat.toFixed(4)}° N, ${lng.toFixed(4)}° E`;
           let addressBn = `${lat.toFixed(4)}° উত্তর, ${lng.toFixed(4)}° পূর্ব`;
@@ -216,33 +229,26 @@ export default function App() {
               }
             }
           } catch (e) {
-            // fallback gracefully
+            console.warn("Geocoding failed, using coordinates", e);
           }
 
           try {
-            const res = await fetch('/api/location/update', {
-              method: 'POST',
-              headers: getAuthHeaders(),
-              body: JSON.stringify({
-                latitude: lat,
-                longitude: lng,
-                accuracy,
-                address,
-                addressBn
-              })
-            });
-            const data = await res.json();
-            if (data.success && data.location) {
-              setLocationRecord(data.location);
+            const location = await api.updateLocation(lat, lng, accuracy, address, addressBn);
+            if (location) {
+              setLocationRecord(location);
             }
           } catch (err) {
-            console.error("Failed to post location update:", err);
+            console.error("Failed to update location to server", err);
           }
         },
         (error) => {
-          console.warn("Geolocation positioning:", error.message);
+          if (error.code === 1) {
+            setLocationError("Location access denied. Please enable location permissions in your browser settings to track the senior citizen.");
+          } else {
+            console.error("Geolocation error (code: " + error.code + "):", error.message);
+          }
         },
-        { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
       );
     }
   };
@@ -259,7 +265,7 @@ export default function App() {
 
     const locationInterval = setInterval(() => {
       updateSeniorLocation();
-    }, 45000);
+    }, 30000);
 
     const handleSosEvent = () => {
       checkEmergencyStatus();
@@ -278,35 +284,48 @@ export default function App() {
     setUser(loggedInUser);
     setAuthToken(token);
     setRole(loggedInUser.role);
-    localStorage.setItem('carevoice_user', JSON.stringify(loggedInUser));
-    localStorage.setItem('carevoice_token', token);
+    authStorage.setSession(loggedInUser, token);
+    api.setCredentials(token, loggedInUser.id);
+
+    // Switch state to namespaced preferences
+    setVoiceGenderState(api.getVoiceGender(loggedInUser.id));
+    setTextSizeState(api.getTextSize(loggedInUser.id));
+    setVoiceVolumeState(api.getVoiceVolume(loggedInUser.id));
+    setSpeechRateState(api.getSpeechRate(loggedInUser.id));
+
     loadUserData(token);
   };
 
   const handleLogout = async () => {
     try {
-      await fetch('/api/auth/logout', { method: 'POST' });
+      await api.logout();
     } catch (err) {
       console.error(err);
     }
     setUser(null);
     setAuthToken(null);
-    localStorage.removeItem('carevoice_user');
-    localStorage.removeItem('carevoice_token');
+    authStorage.clearSession();
+    api.setCredentials(null, null);
+
+    // Revert state to guest namespaced preferences
+    setVoiceGenderState(api.getVoiceGender(null));
+    setTextSizeState(api.getTextSize(null));
+    setVoiceVolumeState(api.getVoiceVolume(null));
+    setSpeechRateState(api.getSpeechRate(null));
+
     setMedicines([]);
     setReminders([]);
     setContacts([]);
     setEmergencyLogs([]);
+    setUnreadVoiceCount(0);
+    setActiveEmergencyAlert(null);
+    setLocationError(null);
+    setLocationRecord(null);
   };
 
   const handleToggleMedicine = async (id: string, taken: boolean) => {
     try {
-      const res = await fetch(`/api/medicines/${id}`, {
-        method: 'PATCH',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ taken })
-      });
-      const updated = await res.json();
+      const updated = await api.updateMedicine(id, taken);
       setMedicines(prev => prev.map(m => m.id === id ? updated : m));
     } catch (err) {
       console.error(err);
@@ -315,12 +334,7 @@ export default function App() {
 
   const handleAddMedicine = async (med: Partial<Medicine>) => {
     try {
-      const res = await fetch('/api/medicines', {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify(med)
-      });
-      const newMed = await res.json();
+      const newMed = await api.addMedicine(med);
       setMedicines(prev => [...prev, newMed]);
     } catch (err) {
       console.error(err);
@@ -329,10 +343,7 @@ export default function App() {
 
   const handleDeleteMedicine = async (id: string) => {
     try {
-      await fetch(`/api/medicines/${id}`, { 
-        method: 'DELETE',
-        headers: getAuthHeaders()
-      });
+      await api.deleteMedicine(id);
       setMedicines(prev => prev.filter(m => m.id !== id));
     } catch (err) {
       console.error(err);
@@ -341,12 +352,7 @@ export default function App() {
 
   const handleAddContact = async (contact: Partial<Contact>) => {
     try {
-      const res = await fetch('/api/contacts', {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify(contact)
-      });
-      const newContact = await res.json();
+      const newContact = await api.addContact(contact);
       setContacts(prev => [...prev, newContact]);
     } catch (err) {
       console.error(err);
@@ -355,10 +361,7 @@ export default function App() {
 
   const handleDeleteContact = async (id: string) => {
     try {
-      await fetch(`/api/contacts/${id}`, { 
-        method: 'DELETE',
-        headers: getAuthHeaders()
-      });
+      await api.deleteContact(id);
       setContacts(prev => prev.filter(c => c.id !== id));
     } catch (err) {
       console.error(err);
@@ -367,12 +370,7 @@ export default function App() {
 
   const handleAddReminder = async (reminder: Partial<Reminder>) => {
     try {
-      const res = await fetch('/api/reminders', {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify(reminder)
-      });
-      const newRem = await res.json();
+      const newRem = await api.addReminder(reminder);
       setReminders(prev => [...prev, newRem]);
     } catch (err) {
       console.error(err);
@@ -381,10 +379,7 @@ export default function App() {
 
   const handleDeleteReminder = async (id: string) => {
     try {
-      await fetch(`/api/reminders/${id}`, { 
-        method: 'DELETE',
-        headers: getAuthHeaders()
-      });
+      await api.deleteReminder(id);
       setReminders(prev => prev.filter(r => r.id !== id));
     } catch (err) {
       console.error(err);
@@ -393,10 +388,7 @@ export default function App() {
 
   const handleClearAllData = async () => {
     try {
-      await fetch('/api/data/all', { 
-        method: 'DELETE',
-        headers: getAuthHeaders()
-      });
+      await api.clearAllData();
       setMedicines([]);
       setReminders([]);
       setContacts([]);
@@ -411,7 +403,13 @@ export default function App() {
   };
 
   return (
-    <div className={`min-h-screen transition-colors ${highContrast ? 'bg-black text-yellow-300' : 'bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100'}`}>
+    <div className={`min-h-screen transition-colors ${
+      highContrast 
+        ? 'bg-black text-yellow-300' 
+        : role === 'senior' 
+          ? 'bg-[#F9FBFB] bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(20,184,166,0.06),rgba(255,255,255,0))] dark:bg-slate-950 text-slate-800 dark:text-slate-100'
+          : 'bg-[#F8FAFC] bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(79,70,229,0.06),rgba(255,255,255,0))] dark:bg-slate-900 text-slate-800 dark:text-slate-100'
+    }`}>
       <Header
         role={role}
         setRole={setRole}
@@ -453,6 +451,11 @@ export default function App() {
             onCloseVoice={() => setIsVoiceOpen(false)}
             onOpenSOS={() => setIsSOSOpen(true)}
             onCallContact={handleCallContact}
+            unreadVoiceCount={unreadVoiceCount}
+            onChangeVoiceGender={setVoiceGender}
+            onChangeTextSize={setTextSize}
+            onChangeVoiceVolume={setVoiceVolume}
+            onChangeSpeechRate={setSpeechRate}
           />
         ) : (
           <FamilyPortal
@@ -465,6 +468,7 @@ export default function App() {
             onAcknowledgeEmergency={handleAcknowledgeEmergency}
             onTriggerTestSOS={handleTriggerTestSOS}
             locationRecord={locationRecord}
+            locationError={locationError}
             onRefreshLocation={fetchLastKnownLocation}
             onAddMedicine={handleAddMedicine}
             onDeleteMedicine={handleDeleteMedicine}
@@ -473,6 +477,7 @@ export default function App() {
             onAddReminder={handleAddReminder}
             onDeleteReminder={handleDeleteReminder}
             onClearAllData={handleClearAllData}
+            unreadVoiceCount={unreadVoiceCount}
           />
         )}
       </main>

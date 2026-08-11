@@ -21,7 +21,8 @@ export const AIMemoryModal: React.FC<AIMemoryModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      fetch('/api/memories')
+      const token = localStorage.getItem('carevoice_token');
+      fetch('/api/memories', { headers: token ? { 'Authorization': `Bearer ${token}` } : {} })
         .then(res => res.json())
         .then(data => setMemories(data))
         .catch(err => console.error(err));
@@ -35,7 +36,7 @@ export const AIMemoryModal: React.FC<AIMemoryModalProps> = ({
     try {
       const res = await fetch('/api/memories', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(localStorage.getItem('carevoice_token') ? { 'Authorization': `Bearer ${localStorage.getItem('carevoice_token')}` } : {}) },
         body: JSON.stringify({ category, fact, factBn: factBn || fact })
       });
       const newMem = await res.json();
@@ -50,7 +51,11 @@ export const AIMemoryModal: React.FC<AIMemoryModalProps> = ({
 
   const handleDelete = async (id: string) => {
     try {
-      await fetch(`/api/memories/${id}`, { method: 'DELETE' });
+      const token = localStorage.getItem('carevoice_token');
+      await fetch(`/api/memories/${id}`, { 
+        method: 'DELETE',
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+      });
       setMemories(prev => prev.filter(m => m.id !== id));
     } catch (err) {
       console.error(err);

@@ -48,6 +48,15 @@ export const Header: React.FC<HeaderProps> = ({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
+  const isSenior = role === 'senior';
+  const themeBg = isSenior ? 'bg-emerald-600 hover:bg-emerald-700 border-emerald-500' : 'bg-indigo-600 hover:bg-indigo-700 border-indigo-500';
+  const themeText = isSenior ? 'text-emerald-600 dark:text-emerald-400' : 'text-indigo-600 dark:text-indigo-400';
+  const themePillBg = isSenior ? 'bg-emerald-50 dark:bg-slate-800/90 border-emerald-200/80 dark:border-slate-700/80' : 'bg-indigo-50 dark:bg-slate-800/90 border-indigo-200/80 dark:border-slate-700/80';
+  const themePillText = isSenior ? 'text-emerald-950 dark:text-emerald-200' : 'text-indigo-950 dark:text-indigo-200';
+  const themeIconColor = isSenior ? 'text-emerald-600 dark:text-emerald-400' : 'text-indigo-600 dark:text-indigo-400';
+  const themeLogoBg = isSenior ? 'from-emerald-600 to-teal-500' : 'from-indigo-600 to-blue-500';
+  const themeAvatarBg = isSenior ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900' : 'bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-900';
+
   // Battery and Live Clock State
   const [batteryLevel, setBatteryLevel] = useState<number | null>(null);
   const [isCharging, setIsCharging] = useState<boolean>(false);
@@ -125,7 +134,7 @@ export const Header: React.FC<HeaderProps> = ({
                 e.stopPropagation();
                 setIsMenuOpen(!isMenuOpen);
               }}
-              className="px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-black text-xs sm:text-sm shadow-md flex items-center gap-1.5 transition-transform active:scale-95 cursor-pointer border border-teal-400"
+              className={`px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl text-white font-black text-xs sm:text-sm shadow-md flex items-center gap-1.5 transition-transform active:scale-95 cursor-pointer border ${themeBg}`}
               title={language === 'bn' ? 'মেনু বার অপশন' : 'Menu Bar Options'}
             >
               {isMenuOpen ? <X className="w-4 h-4 sm:w-5 sm:h-5" /> : <Menu className="w-4 h-4 sm:w-5 sm:h-5" />}
@@ -140,21 +149,21 @@ export const Header: React.FC<HeaderProps> = ({
                   className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50"
                   onClick={() => setIsMenuOpen(false)}
                 />
-
+                
                 {/* Floating Drawer Card */}
-                <div className="fixed top-14 left-2 sm:left-4 z-50 w-[calc(100vw-1rem)] sm:w-96 max-w-sm bg-white dark:bg-slate-900 border-2 border-teal-500/40 rounded-3xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200 max-h-[85vh] flex flex-col">
+                <div className="fixed top-14 left-2 sm:left-4 z-50 w-[calc(100vw-1rem)] sm:w-96 max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200 max-h-[85vh] flex flex-col">
                   
                   {/* Menu Header / Account Info */}
-                  <div className="p-4 bg-gradient-to-r from-teal-700 to-emerald-700 text-white flex items-center justify-between shrink-0">
+                  <div className="p-5 bg-slate-50 dark:bg-slate-950 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-white text-teal-800 flex items-center justify-center font-black text-lg shadow">
-                        {user ? user.name.charAt(0).toUpperCase() : <UserIcon className="w-6 h-6 text-teal-700" />}
+                      <div className={`w-10 h-10 rounded-full flex items-center justify-center font-black text-sm border ${themeAvatarBg}`}>
+                        {user ? user.name.charAt(0).toUpperCase() : <UserIcon className={`w-5 h-5 ${themeIconColor}`} />}
                       </div>
                       <div>
-                        <h4 className="text-sm font-black line-clamp-1">
+                        <h4 className="text-sm font-extrabold text-slate-800 dark:text-white line-clamp-1">
                           {user ? user.name : (language === 'bn' ? 'মেহমান ব্যবহারকারী' : 'Guest Senior')}
                         </h4>
-                        <p className="text-[11px] text-teal-100 font-medium">
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                           {user ? user.email : (language === 'bn' ? 'স্বাস্থ্য সহায়িকা নেভিগেশন' : 'Elder Care Navigation')}
                         </p>
                       </div>
@@ -167,10 +176,10 @@ export const Header: React.FC<HeaderProps> = ({
                           setIsMenuOpen(false);
                           onLogout();
                         }}
-                        className="px-3 py-1.5 rounded-xl bg-red-500/90 hover:bg-red-600 text-white text-xs font-black shadow flex items-center gap-1 transition-transform active:scale-95 cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 text-xs font-black shadow-xs flex items-center gap-1 transition-transform active:scale-95 cursor-pointer border border-red-200/50 dark:border-red-900/50"
                         title={language === 'bn' ? 'লগআউট করুন' : 'Log Out'}
                       >
-                        <LogOut className="w-4 h-4" />
+                        <LogOut className="w-3.5 h-3.5" />
                         <span>{language === 'bn' ? 'লগআউট' : 'Logout'}</span>
                       </button>
                     ) : (
@@ -179,23 +188,23 @@ export const Header: React.FC<HeaderProps> = ({
                           setIsMenuOpen(false);
                           onOpenAuth();
                         }}
-                        className="px-3 py-1.5 rounded-xl bg-white text-teal-900 hover:bg-amber-300 text-xs font-black shadow flex items-center gap-1 transition-transform active:scale-95 cursor-pointer"
+                        className={`px-3 py-1.5 rounded-xl text-white text-xs font-black shadow flex items-center gap-1 transition-transform active:scale-95 cursor-pointer border ${themeBg}`}
                       >
-                        <LogIn className="w-4 h-4 text-teal-700" />
+                        <LogIn className="w-3.5 h-3.5 text-teal-100" />
                         <span>{language === 'bn' ? 'লগইন' : 'Login'}</span>
                       </button>
                     )}
                   </div>
 
                   {/* Scrollable Menu Options Group */}
-                  <div className="p-3 space-y-2 text-slate-800 dark:text-slate-100 overflow-y-auto">
+                  <div className="p-4 space-y-3.5 text-slate-800 dark:text-slate-100 overflow-y-auto custom-scrollbar">
                     
                     {/* Option 1: Family Portal / Senior Dashboard Switcher */}
-                    <div className="p-2 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-1">
-                      <p className="text-[11px] font-black uppercase text-slate-500 px-2 pt-1">
-                        {language === 'bn' ? 'ড্যাশবোর্ড মোড (Switch Mode)' : 'Dashboard Mode'}
+                    <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 space-y-2">
+                      <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-1">
+                        {language === 'bn' ? 'ড্যাশবোর্ড মোড' : 'Dashboard Mode'}
                       </p>
-                      <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-200/60 dark:bg-slate-900 rounded-xl">
+                      <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200/40 dark:border-slate-800/40">
                         <button
                           onClick={() => {
                             setRole('senior');
@@ -203,12 +212,12 @@ export const Header: React.FC<HeaderProps> = ({
                           }}
                           className={`py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                             role === 'senior'
-                              ? 'bg-teal-600 text-white shadow font-black'
-                              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                              ? 'bg-teal-600 text-white shadow-sm font-black border border-teal-500'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                           }`}
                         >
-                          <span>👴</span>
-                          <span>{language === 'bn' ? 'সিনিয়র ড্যাশবোর্ড' : 'Senior View'}</span>
+                          <span>👵</span>
+                          <span>{language === 'bn' ? 'সিনিয়র ভিউ' : 'Senior View'}</span>
                         </button>
                         
                         <button
@@ -218,11 +227,11 @@ export const Header: React.FC<HeaderProps> = ({
                           }}
                           className={`py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                             role === 'family'
-                              ? 'bg-blue-600 text-white shadow font-black'
-                              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                              ? 'bg-blue-600 text-white shadow-sm font-black border border-blue-500'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                           }`}
                         >
-                          <Users className="w-4 h-4" />
+                          <Users className="w-3.5 h-3.5" />
                           <span>{language === 'bn' ? 'পরিবার পোর্টাল' : 'Family Portal'}</span>
                         </button>
                       </div>
@@ -234,14 +243,18 @@ export const Header: React.FC<HeaderProps> = ({
                         setIsMenuOpen(false);
                         onOpenSettings();
                       }}
-                      className="w-full p-3 rounded-2xl bg-teal-50/80 hover:bg-teal-100/80 dark:bg-teal-950/40 dark:hover:bg-teal-900/40 border border-teal-200 dark:border-teal-800 flex items-center justify-between transition-colors cursor-pointer text-left group"
+                      className="w-full p-3 rounded-2xl bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800/60 border border-slate-200 dark:border-slate-800 flex items-center justify-between transition-colors cursor-pointer text-left group"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="p-2.5 rounded-xl bg-teal-600 text-white group-hover:scale-105 transition-transform">
-                          <Settings className="w-5 h-5 animate-spin-slow" />
+                        <div className={`p-2.5 rounded-xl border group-hover:scale-105 transition-transform ${
+                          isSenior 
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border-emerald-100/50 dark:border-emerald-900/50' 
+                            : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border-indigo-100/50 dark:border-indigo-900/50'
+                        }`}>
+                          <Settings className={`w-5 h-5 animate-spin-slow ${themeIconColor}`} />
                         </div>
                         <div>
-                          <h5 className="text-sm font-black text-slate-900 dark:text-white">
+                          <h5 className="text-sm font-extrabold text-slate-900 dark:text-white">
                             {language === 'bn' ? 'সেটিংস ও ভয়েস কন্ট্রোল' : 'Settings & Voice Assistance'}
                           </h5>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -249,7 +262,7 @@ export const Header: React.FC<HeaderProps> = ({
                           </p>
                         </div>
                       </div>
-                      <ChevronRight className="w-5 h-5 text-teal-600" />
+                      <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
                     </button>
 
                     {/* Option 3: AI Memory */}
@@ -258,14 +271,14 @@ export const Header: React.FC<HeaderProps> = ({
                         setIsMenuOpen(false);
                         onOpenMemory();
                       }}
-                      className="w-full p-3 rounded-2xl bg-amber-50/80 hover:bg-amber-100/80 dark:bg-amber-950/30 dark:hover:bg-amber-900/30 border border-amber-200 dark:border-amber-800 flex items-center justify-between transition-colors cursor-pointer text-left group"
+                      className="w-full p-3 rounded-2xl bg-white hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-800/60 border border-slate-200 dark:border-slate-800 flex items-center justify-between transition-colors cursor-pointer text-left group"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="p-2.5 rounded-xl bg-amber-500 text-white group-hover:scale-105 transition-transform">
-                          <Sparkles className="w-5 h-5" />
+                        <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-100/50 dark:border-amber-900/50 group-hover:scale-105 transition-transform">
+                          <Sparkles className="w-5 h-5 text-amber-500 dark:text-amber-400" />
                         </div>
                         <div>
-                          <h5 className="text-sm font-black text-slate-900 dark:text-white">
+                          <h5 className="text-sm font-extrabold text-slate-900 dark:text-white">
                             {language === 'bn' ? 'এআই মেমোরি ও স্মারক' : 'AI Companion Memory'}
                           </h5>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -273,49 +286,49 @@ export const Header: React.FC<HeaderProps> = ({
                           </p>
                         </div>
                       </div>
-                      <ChevronRight className="w-5 h-5 text-amber-600" />
+                      <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
                     </button>
 
                     {/* Option 4: Quick Language & Font Controls */}
-                    <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-3">
+                    <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 space-y-3.5">
                       
                       {/* Language Switch */}
                       <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2 text-xs font-bold">
-                          <Globe className="w-4 h-4 text-teal-600" />
+                        <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-400">
+                          <Globe className={`w-4 h-4 ${themeIconColor}`} />
                           <span>{language === 'bn' ? 'অ্যাপের ভাষা' : 'App Language'}</span>
                         </div>
                         <button
                           onClick={() => setLanguage(language === 'en' ? 'bn' : 'en')}
-                          className="px-3 py-1 rounded-xl bg-teal-600 text-white text-xs font-bold shadow hover:bg-teal-700 cursor-pointer"
+                          className={`px-3 py-1 rounded-lg text-white text-xs font-extrabold shadow-sm cursor-pointer transition-colors border whitespace-nowrap ${themeBg}`}
                         >
                           {language === 'en' ? 'বাংলা করুন' : 'English'}
                         </button>
                       </div>
 
                       {/* Voice Gender Switch (Girl vs Boy voice) */}
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-700">
-                        <div className="flex items-center gap-1.5 text-xs font-bold">
-                          <UserCheck className="w-4 h-4 text-purple-600" />
+                      <div className="flex items-center justify-between pt-3.5 border-t border-slate-200/60 dark:border-slate-800/60">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-400">
+                          <UserCheck className="w-4 h-4 text-purple-600 dark:text-purple-400" />
                           <span>{language === 'bn' ? 'ভয়েস কন্ঠ' : 'Voice Persona'}</span>
                         </div>
-                        <div className="flex bg-slate-200/80 dark:bg-slate-900 p-0.5 rounded-lg text-xs font-bold">
+                        <div className="flex bg-slate-200/80 dark:bg-slate-950 p-0.5 rounded-lg text-xs font-bold border border-slate-200/30 dark:border-slate-800/30">
                           <button
                             onClick={() => setVoiceGender('female')}
-                            className={`px-2.5 py-1 rounded transition-colors ${
+                            className={`px-2.5 py-1 rounded transition-colors whitespace-nowrap ${
                               voiceGender === 'female'
-                                ? 'bg-purple-600 text-white font-black shadow'
-                                : 'text-slate-700 dark:text-slate-300'
+                                ? 'bg-purple-600 text-white font-black shadow-xs'
+                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                             }`}
                           >
                             👧 {language === 'bn' ? 'মেয়ে' : 'Female'}
                           </button>
                           <button
                             onClick={() => setVoiceGender('male')}
-                            className={`px-2.5 py-1 rounded transition-colors ${
+                            className={`px-2.5 py-1 rounded transition-colors whitespace-nowrap ${
                               voiceGender === 'male'
-                                ? 'bg-purple-600 text-white font-black shadow'
-                                : 'text-slate-700 dark:text-slate-300'
+                                ? 'bg-purple-600 text-white font-black shadow-xs'
+                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                             }`}
                           >
                             👦 {language === 'bn' ? 'ছেলে' : 'Male'}
@@ -324,12 +337,12 @@ export const Header: React.FC<HeaderProps> = ({
                       </div>
 
                       {/* Fast Font Size Picker */}
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-700">
-                        <div className="flex items-center gap-1.5 text-xs font-bold">
-                          <Type className="w-4 h-4 text-blue-600" />
+                      <div className="flex items-center justify-between pt-3.5 border-t border-slate-200/60 dark:border-slate-800/60">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-400">
+                          <Type className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                           <span>{language === 'bn' ? 'টেক্সট সাইজ' : 'Font Scale'}</span>
                         </div>
-                        <div className="flex bg-slate-200/80 dark:bg-slate-900 p-0.5 rounded-lg text-xs font-bold">
+                        <div className="flex bg-slate-200/80 dark:bg-slate-950 p-0.5 rounded-lg text-xs font-bold border border-slate-200/30 dark:border-slate-800/30">
                           {[
                             { key: 'low', label: 'A-' },
                             { key: 'normal', label: 'A' },
@@ -339,10 +352,10 @@ export const Header: React.FC<HeaderProps> = ({
                             <button
                               key={item.key}
                               onClick={() => setTextSize(item.key as any)}
-                              className={`px-2 py-0.5 rounded ${
+                              className={`px-2.5 py-1 rounded transition-colors whitespace-nowrap ${
                                 textSize === item.key
-                                  ? 'bg-teal-600 text-white font-black shadow'
-                                  : 'text-slate-700 dark:text-slate-300'
+                                  ? `${isSenior ? 'bg-emerald-600 border-emerald-500' : 'bg-indigo-600 border-indigo-500'} text-white font-black shadow-xs`
+                                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                               }`}
                             >
                               {item.label}
@@ -356,7 +369,7 @@ export const Header: React.FC<HeaderProps> = ({
                   </div>
 
                   {/* Footer status inside Menu Bar */}
-                  <div className="p-3 bg-slate-100 dark:bg-slate-950 text-center text-[11px] text-slate-500 font-medium border-t border-slate-200 dark:border-slate-800 shrink-0">
+                  <div className="p-4 bg-slate-50 dark:bg-slate-950 text-center text-[11px] text-slate-500 font-bold border-t border-slate-100 dark:border-slate-800 shrink-0">
                     CareVoice AI • {language === 'bn' ? 'ডিজাইন করা হয়েছে জ্যেষ্ঠ নাগরিকদের সুরক্ষায়' : 'Designed for Senior Accessibility'}
                   </div>
 
@@ -368,7 +381,7 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Compact Heart App Icon (No long text to avoid overflow) */}
           <div 
             onClick={() => setRole('senior')}
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-teal-600 to-emerald-500 flex items-center justify-center text-white shadow-sm cursor-pointer hover:scale-105 transition-transform shrink-0"
+            className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr ${themeLogoBg} flex items-center justify-center text-white shadow-sm cursor-pointer hover:scale-105 transition-transform shrink-0`}
             title={language === 'bn' ? 'হোম ড্যাশবোর্ড' : 'Home Dashboard'}
           >
             <Heart className="w-4.5 h-4.5 sm:w-5 sm:h-5 text-white animate-pulse" />
@@ -378,11 +391,11 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* MIDDLE: Live Clock Indicator */}
         <div 
-          className="flex items-center gap-1 sm:gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl bg-teal-50 dark:bg-slate-800/90 text-teal-900 dark:text-teal-100 border border-teal-200/80 dark:border-slate-700/80 shadow-xs shrink-0 select-none"
+          className={`flex items-center gap-1 sm:gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl border shadow-xs shrink-0 select-none ${themePillBg} ${themePillText}`}
           title={language === 'bn' ? 'বর্তমান সময়' : 'Current Time'}
         >
-          <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-teal-600 dark:text-teal-400 shrink-0" />
-          <span className="font-mono font-black text-xs sm:text-sm text-teal-900 dark:text-teal-200 tracking-tight">
+          <Clock className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${themeIconColor}`} />
+          <span className={`font-mono font-black text-xs sm:text-sm tracking-tight ${isSenior ? 'text-emerald-950 dark:text-emerald-200' : 'text-indigo-950 dark:text-indigo-200'}`}>
             {formatTime(currentTime)}
           </span>
         </div>

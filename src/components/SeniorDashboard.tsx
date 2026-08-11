@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { Mic, Phone, Pill, Clock, ShieldAlert, CheckCircle2, Circle, Droplets, Volume2, Calendar, HeartPulse, UserCheck, Sparkles, AlertCircle, BellRing, Globe, Search, X, PhoneCall } from 'lucide-react';
+import { Mic, Phone, Pill, Clock, ShieldAlert, CheckCircle2, Circle, Droplets, Volume2, Calendar, HeartPulse, UserCheck, Sparkles, AlertCircle, BellRing, Globe, Search, X, PhoneCall, MessageCircle, Lock, Sliders } from 'lucide-react';
 import { Medicine, Reminder, Contact, Language, VoiceGender, User } from '../types';
+import { VoiceMessenger } from './VoiceMessenger';
+import { api } from '../services/api';
 
 interface SeniorDashboardProps {
   user?: User | null;
@@ -19,6 +21,11 @@ interface SeniorDashboardProps {
   onCloseVoice?: () => void;
   onOpenSOS: () => void;
   onCallContact: (contact: Contact) => void;
+  unreadVoiceCount?: number;
+  onChangeVoiceGender?: (gender: VoiceGender) => void;
+  onChangeTextSize?: (size: 'low' | 'normal' | 'large' | 'xlarge' | 'ultra') => void;
+  onChangeVoiceVolume?: (vol: number) => void;
+  onChangeSpeechRate?: (rate: number) => void;
 }
 
 export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
@@ -37,7 +44,12 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
   isVoiceOpen = false,
   onCloseVoice,
   onOpenSOS,
-  onCallContact
+  onCallContact,
+  unreadVoiceCount = 0,
+  onChangeVoiceGender,
+  onChangeTextSize,
+  onChangeVoiceVolume,
+  onChangeSpeechRate
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'morning' | 'afternoon' | 'evening' | 'night'>('all');
   
@@ -45,6 +57,7 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
   const [contactSearchQuery, setContactSearchQuery] = useState('');
   const [isVoiceSearchingContact, setIsVoiceSearchingContact] = useState(false);
   const [voiceSearchFeedback, setVoiceSearchFeedback] = useState<string | null>(null);
+  const [showVoiceMessages, setShowVoiceMessages] = useState(false);
 
   const textScaleClass = 
     textSize === 'ultra' ? 'text-2xl sm:text-3xl' :
@@ -352,7 +365,7 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
 
         {/* Main Title & Subtitle Matching Image */}
         <div className="max-w-2xl mx-auto space-y-2">
-          <h2 className="text-2xl sm:text-4xl md:text-5xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
+          <h2 className="text-2xl sm:text-4xl md:text-5xl font-display font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
             {language === 'bn' 
               ? (user?.name ? `আপনাকে কীভাবে সাহায্য করতে পারি, ${user.name.split(' ')[0]}?` : 'আপনাকে কীভাবে সাহায্য করতে পারি?')
               : (user?.name ? `How can I help you, ${user.name.split(' ')[0]}?` : 'How can I help you today?')}
@@ -459,7 +472,7 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
       {/* 4 Primary Action Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {/* Card 1: Medicines */}
-        <div className="bg-white dark:bg-slate-800 rounded-3xl p-6 shadow-xl border border-slate-100 dark:border-slate-700 flex flex-col justify-between hover:border-teal-500 transition-all">
+        <div className="premium-card flex flex-col justify-between hover:border-teal-500">
           <div>
             <div className="w-14 h-14 rounded-2xl bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300 flex items-center justify-center mb-4">
               <Pill className="w-8 h-8" />
@@ -483,7 +496,7 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
         </div>
 
         {/* Card 2: Call Family */}
-        <div className="bg-white dark:bg-slate-800 rounded-3xl p-6 shadow-xl border border-slate-100 dark:border-slate-700 flex flex-col justify-between hover:border-blue-500 transition-all">
+        <div className="premium-card flex flex-col justify-between hover:border-blue-500">
           <div>
             <div className="w-14 h-14 rounded-2xl bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 flex items-center justify-center mb-4">
               <Phone className="w-8 h-8" />
@@ -511,7 +524,7 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
         </div>
 
         {/* Card 3: AI Companion */}
-        <div className="bg-white dark:bg-slate-800 rounded-3xl p-6 shadow-xl border border-slate-100 dark:border-slate-700 flex flex-col justify-between hover:border-emerald-500 transition-all">
+        <div className="premium-card flex flex-col justify-between hover:border-emerald-500">
           <div>
             <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 flex items-center justify-center mb-4">
               <Mic className="w-8 h-8" />
@@ -531,8 +544,25 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
           </button>
         </div>
 
+
+        {/* Voice Messages Button */}
+        <div className="premium-card bg-gradient-to-br from-blue-500 to-indigo-600 border-none shadow-xl flex flex-col items-center justify-center p-6 sm:p-8 cursor-pointer transform transition-all active:scale-95 hover:scale-[1.02]"
+             onClick={() => setShowVoiceMessages(true)}>
+          <div className="w-16 h-16 sm:w-20 sm:h-20 bg-white/20 rounded-full flex items-center justify-center mb-4 relative">
+             <div className="absolute top-0 right-0 w-4 h-4 bg-red-500 rounded-full border-2 border-indigo-600 animate-ping"></div>
+             <div className="absolute top-0 right-0 w-4 h-4 bg-red-500 rounded-full border-2 border-indigo-600"></div>
+             <MessageCircle className="w-8 h-8 sm:w-10 sm:h-10 text-white" />
+          </div>
+          <h2 className="text-2xl sm:text-3xl font-black text-white text-center">
+            {language === 'bn' ? 'ভয়েস মেসেজ' : 'Voice Messages'}
+          </h2>
+          <p className="text-blue-100 font-bold mt-2 text-sm sm:text-base text-center">
+            {language === 'bn' ? 'পরিবারের মেসেজ শুনুন' : 'Family Voice Inbox'}
+          </p>
+        </div>
+
         {/* Card 4: Emergency SOS */}
-        <div className="bg-gradient-to-br from-red-500 to-rose-600 text-white rounded-3xl p-6 shadow-2xl flex flex-col justify-between border border-red-400">
+        <div className="bg-gradient-to-br from-red-500 to-rose-600 text-white rounded-[24px] p-6 shadow-[0_12px_40px_rgba(225,29,72,0.25)] flex flex-col justify-between border border-red-400">
           <div>
             <div className="w-14 h-14 rounded-2xl bg-white/20 text-white flex items-center justify-center mb-4 backdrop-blur-md">
               <ShieldAlert className="w-8 h-8 animate-pulse" />
@@ -552,14 +582,13 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
           </button>
         </div>
       </div>
-
       {/* Main Content Sections: Medicines & Reminders */}
       <div id="medicines-section" className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Left 2 Cols: Medicine Schedule */}
-        <div className="lg:col-span-2 bg-white dark:bg-slate-800 rounded-3xl p-8 shadow-xl border border-slate-100 dark:border-slate-700 space-y-6">
+        <div className="lg:col-span-2 premium-card !p-8 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h3 className={`${headingScaleClass} font-black text-slate-800 dark:text-white flex items-center gap-3`}>
+              <h3 className={`${headingScaleClass} font-display font-black text-slate-800 dark:text-white flex items-center gap-3`}>
                 <Pill className="w-8 h-8 text-teal-600" />
                 <span>{language === 'bn' ? 'আজকের ওষুধ তালিকা' : 'Today Medication Schedule'}</span>
               </h3>
@@ -685,7 +714,7 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
         {/* Right Col: Today Reminders & Contacts Quick Bar */}
         <div className="space-y-8">
           {/* Reminders Card */}
-          <div className="bg-white dark:bg-slate-800 rounded-3xl p-8 shadow-xl border border-slate-100 dark:border-slate-700 space-y-6">
+          <div className="premium-card !p-8 space-y-6">
             <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
               <Clock className="w-6 h-6 text-teal-600" />
               <span>{language === 'bn' ? 'আজকের রিমাইন্ডার' : 'Today Reminders'}</span>
@@ -721,8 +750,8 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
           </div>
 
           {/* Quick Contacts Card */}
-          <div id="contacts-section" className="bg-white dark:bg-slate-800 rounded-3xl p-8 shadow-xl border border-slate-100 dark:border-slate-700 space-y-6">
-            <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
+          <div id="contacts-section" className="premium-card !p-8 space-y-6">
+            <h3 className="text-xl font-display font-black text-slate-800 dark:text-white flex items-center gap-2">
               <Phone className="w-6 h-6 text-blue-600" />
               <span>{language === 'bn' ? 'জরুরী পরিচিতি ও হটলাইন' : 'Family & National Helplines'}</span>
             </h3>
@@ -947,6 +976,21 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
           </div>
         </div>
       </div>
+
+      {showVoiceMessages && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-lg h-[80vh] relative bg-white dark:bg-slate-900 rounded-3xl shadow-2xl flex flex-col">
+            <button
+              onClick={() => setShowVoiceMessages(false)}
+              className="absolute -top-4 -right-4 w-10 h-10 bg-white dark:bg-slate-800 text-slate-800 dark:text-white rounded-full flex items-center justify-center shadow-xl border border-slate-200 dark:border-slate-700 z-10 cursor-pointer"
+            >
+              <X className="w-6 h-6" />
+            </button>
+            <VoiceMessenger role="senior" language={language} />
+          </div>
+        </div>
+      )}
     </div>
   );
 };
+

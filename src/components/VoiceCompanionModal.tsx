@@ -166,9 +166,18 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
     setLiveError(null);
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.host}/api/live-ws`;
+    const token = localStorage.getItem('carevoice_token');
+    const wsUrl = `${protocol}//${window.location.host}/api/live-ws?token=${token || ''}`;
 
     try {
+      // 1. Request microphone permission first
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error(language === 'bn' ? 'আপনার ব্রাউজারে মাইক্রোফোন সাপোর্ট নেই।' : 'Microphone audio recording is not supported on this browser.');
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+
+      // 2. Create WebSocket connection
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
@@ -203,7 +212,7 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
 
       ws.onerror = (err) => {
         console.error("WebSocket error:", err);
-        setLiveError("Failed to connect to Live API server.");
+        setLiveError(language === 'bn' ? "লাইভ এপিআই সার্ভারে সংযোগ করতে ব্যর্থ হয়েছে।" : "Failed to connect to Live API server.");
       };
 
       ws.onclose = () => {
@@ -211,10 +220,7 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
         setLiveStreaming(false);
       };
 
-      // Start Microphone stream at 16kHz
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mediaStreamRef.current = stream;
-
+      // 3. Audio context processor setup
       const inputCtx = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 16000 });
       inputCtxRef.current = inputCtx;
 
@@ -236,10 +242,16 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
 
     } catch (err: any) {
       console.error("Failed to start Live API session:", err);
-      if (err.name === 'NotAllowedError' || err.message.includes('Permission')) {
-        setLiveError(language === 'bn' ? 'মাইক্রোফোন ব্যবহারের অনুমতি বাতিল করা হয়েছে। অনুগ্রহ করে ব্রাউজারের সেটিংসে গিয়ে মাইক্রোফোনের অনুমতি দিন।' : "Microphone permission was denied. Please allow microphone access in your browser settings.");
+      const errName = err?.name || '';
+      const errMsg = err?.message || String(err);
+      const fullErr = (errName + ' ' + errMsg).toLowerCase();
+
+      if (errName === 'NotAllowedError' || fullErr.includes('permission') || fullErr.includes('denied') || fullErr.includes('notallowed')) {
+        setLiveError(language === 'bn' 
+          ? 'মাইক্রোফোনের অনুমতি বাতিল করা হয়েছে (Permission Denied)। অনুগ্রহ করে ব্রাউজারের লক (🔒) আইকনে ক্লিক করে মাইক্রোফোনের অনুমতি দিন।' 
+          : "Microphone permission was denied. Please allow microphone access in your browser settings (click lock icon 🔒 in address bar).");
       } else {
-        setLiveError(err.message || "Microphone access or WebSocket connection failed.");
+        setLiveError(errMsg || "Microphone access or Live API connection failed.");
       }
     }
   };
@@ -501,6 +513,21 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
     if (!textToSend) setInputText('');
     setLoading(true);
 
+    // Mood tracking for text interactions
+    if (query) {
+      try {
+        const token = localStorage.getItem('carevoice_token');
+        fetch('/api/mood/analyze', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify({ text: query })
+        }).catch(err => console.error("Mood analysis failed:", err));
+      } catch(e) {}
+    }
+
     // Immediate check on user query for quick response
     const quickCall = checkForPhoneCall(query, query);
     if (quickCall) {
@@ -569,26 +596,26 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-slate-900 w-full max-w-3xl rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col h-[85vh] overflow-hidden animate-in fade-in zoom-in duration-200">
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4 sm:p-6">
+      <div className="bg-white/95 dark:bg-slate-900/95 w-full max-w-4xl rounded-[32px] shadow-[0_0_80px_-20px_rgba(20,184,166,0.3)] border border-white/20 dark:border-slate-700/50 flex flex-col h-[85vh] overflow-hidden animate-in fade-in zoom-in-95 duration-300">
         
         {/* Modal Header */}
-        <div className="p-4 sm:p-6 bg-gradient-to-r from-teal-700 via-emerald-700 to-teal-800 text-white flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center shadow-inner shrink-0">
-              <Bot className="w-6 h-6 sm:w-7 sm:h-7 text-white animate-pulse" />
+        <div className="px-6 py-5 border-b border-slate-200/50 dark:border-slate-800/80 bg-white/50 dark:bg-slate-900/50 flex items-center justify-between z-10 relative">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-teal-500 to-emerald-600 flex items-center justify-center shadow-lg shadow-teal-500/20">
+              <Bot className="w-6 h-6 text-white" />
             </div>
             <div>
               <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-                <h3 className="text-base sm:text-xl font-black">
-                  {language === 'bn' ? 'কেয়ারভয়েস রিয়েল-টাইম এআই সঙ্গী' : 'CareVoice AI Live Companion'}
+                <h3 className="text-xl font-bold text-slate-900 dark:text-white">
+                  {language === 'bn' ? 'কেয়ারভয়েস রিয়েল-টাইম এআই' : 'CareVoice AI Live Companion'}
                 </h3>
-                <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-900 text-[9px] sm:text-[10px] font-black tracking-wider uppercase flex items-center gap-1 shadow w-max">
-                  <Zap className="w-3 h-3 fill-slate-900" /> Live API
+                <span className="px-2 py-0.5 rounded-full bg-teal-100 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 shadow-sm w-max">
+                  <Zap className="w-3 h-3" /> Live API
                 </span>
               </div>
-              <p className="text-[10px] sm:text-xs text-teal-100 mt-0.5">
-                Model: <span className="font-mono font-bold text-amber-200">gemini-3.1-flash-live-preview</span>
+              <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Model: <span className="font-mono font-bold text-teal-600 dark:text-teal-400">gemini-3.1-flash-live-preview</span>
               </p>
             </div>
           </div>
@@ -598,9 +625,9 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
               window.speechSynthesis?.cancel();
               onClose();
             }}
-            className="p-2 sm:p-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white transition-colors shrink-0"
+            className="w-10 h-10 rounded-full flex items-center justify-center bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5 sm:w-6 sm:h-6" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
@@ -699,23 +726,36 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
             </div>
 
             {liveError && (
-              <div className="w-full mt-2 p-3 rounded-xl bg-red-950/80 border border-red-800 text-red-200 text-xs font-bold text-center">
-                {liveError}
+              <div className="w-full mt-2 p-3 sm:p-4 rounded-2xl bg-red-950/90 border-2 border-red-800 text-red-100 text-xs sm:text-sm font-bold flex flex-col sm:flex-row items-center justify-between gap-3 shadow-lg z-20">
+                <div className="flex items-center gap-2 text-center sm:text-left">
+                  <span className="text-base">⚠️</span>
+                  <span>{liveError}</span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    onClick={() => startLiveSession()}
+                    className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 font-black text-xs transition-colors cursor-pointer shadow"
+                  >
+                    {language === 'bn' ? '🔄 অনুমতি আবার দিন' : '🔄 Grant / Retry'}
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('chat')}
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-teal-300 font-bold text-xs transition-colors cursor-pointer border border-slate-700"
+                  >
+                    {language === 'bn' ? '💬 চ্যাট ব্যবহার করুন' : '💬 Use Text Chat'}
+                  </button>
+                </div>
               </div>
             )}
 
             {/* Central Animated Orb Visualizer */}
-            <div className="my-auto flex flex-col items-center justify-center text-center">
-              <div className="relative flex items-center justify-center">
-                {/* Outer Waveform Rings */}
-                <div className={`absolute w-56 h-56 sm:w-72 sm:h-72 rounded-full border-4 border-teal-500/30 transition-all ${
-                  liveSpeaking ? 'animate-ping duration-1000 scale-125' : liveStreaming ? 'animate-pulse duration-700' : ''
-                }`} />
-                <div className={`absolute w-44 h-44 sm:w-56 sm:h-56 rounded-full border-4 border-emerald-500/40 transition-all ${
-                  liveSpeaking ? 'scale-110 border-amber-400/80' : ''
-                }`} />
-
-                {/* Central Microphone / AI Orb Toggle Button */}
+            <div className="my-auto flex flex-col items-center justify-center text-center relative z-10">
+              <div className="relative flex items-center justify-center w-64 h-64 sm:w-80 sm:h-80">
+                {/* Advanced Glowing Orbs */}
+                <div className={`absolute inset-0 rounded-full bg-teal-500/10 blur-xl transition-opacity duration-1000 ${liveSpeaking ? 'opacity-100 scale-150' : liveStreaming ? 'opacity-50 scale-110' : 'opacity-0 scale-90'}`} />
+                <div className={`absolute inset-4 rounded-full bg-emerald-500/20 blur-lg transition-transform duration-700 ${liveSpeaking ? 'scale-125' : liveStreaming ? 'scale-110 animate-pulse' : 'scale-90'}`} />
+                
+                {/* 3D-like Central Button */}
                 <button
                   onClick={() => {
                     if (liveStreaming) {
@@ -725,45 +765,55 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
                       startLiveSession();
                     }
                   }}
-                  aria-label={liveStreaming ? "Turn OFF Voice Assistant" : "Turn ON Voice Assistant"}
-                  title={
-                    liveStreaming
-                      ? (language === 'bn' ? 'মাইক্রোফোন বন্ধ করতে চাপুন' : 'Tap to turn OFF microphone')
-                      : (language === 'bn' ? 'কথা বলতে চাপুন' : 'Tap to start speaking')
-                  }
-                  className={`w-32 h-32 sm:w-44 sm:h-44 md:w-52 md:h-52 rounded-full flex flex-col items-center justify-center shadow-2xl transition-all cursor-pointer border-4 sm:border-8 active:scale-95 relative group ${
+                  className={`relative w-40 h-40 sm:w-48 sm:h-48 rounded-full flex flex-col items-center justify-center shadow-2xl transition-all duration-500 cursor-pointer overflow-hidden group ${
                     liveSpeaking 
-                      ? 'bg-gradient-to-tr from-amber-500 via-emerald-500 to-teal-400 border-amber-300 shadow-amber-500/60 scale-105' 
+                      ? 'bg-slate-900 scale-105 shadow-[0_0_50px_rgba(20,184,166,0.5)]' 
                       : liveStreaming 
-                        ? 'bg-gradient-to-tr from-teal-600 via-emerald-500 to-teal-400 border-teal-300 shadow-teal-500/60 animate-pulse' 
-                        : 'bg-slate-800 border-slate-700 hover:border-teal-500'
+                        ? 'bg-slate-900 scale-100 hover:scale-105 shadow-[0_0_30px_rgba(20,184,166,0.3)]' 
+                        : 'bg-slate-800 hover:scale-105 hover:shadow-[0_0_20px_rgba(20,184,166,0.2)]'
                   }`}
                 >
-                  <Mic className={`w-12 h-12 sm:w-16 sm:h-16 md:w-20 md:h-20 ${
-                    liveSpeaking ? 'text-slate-950 animate-bounce' : liveStreaming ? 'text-white animate-pulse' : 'text-slate-400'
+                  {/* Dynamic Gradient Background inside button */}
+                  <div className={`absolute inset-0 bg-gradient-to-tr transition-opacity duration-500 ${
+                    liveSpeaking ? 'from-teal-600/40 via-emerald-500/40 to-cyan-500/40 opacity-100 animate-pulse' 
+                    : liveStreaming ? 'from-teal-600/20 via-emerald-500/20 to-teal-800/20 opacity-100' 
+                    : 'opacity-0 group-hover:opacity-10'
                   }`} />
-                  <span className={`text-[10px] sm:text-xs font-black uppercase tracking-wider mt-1 px-2 sm:px-3 py-0.5 rounded-full ${
-                    liveStreaming ? 'bg-red-500 text-white animate-pulse' : 'bg-slate-700 text-slate-300'
+                  
+                  {/* Border Glow */}
+                  <div className={`absolute inset-0 rounded-full border-2 transition-colors duration-500 ${
+                    liveSpeaking ? 'border-teal-400' : liveStreaming ? 'border-emerald-500/50' : 'border-slate-700'
+                  }`} />
+
+                  <Mic className={`relative z-10 w-12 h-12 sm:w-16 sm:h-16 transition-colors duration-500 ${
+                    liveSpeaking ? 'text-teal-300' : liveStreaming ? 'text-emerald-400' : 'text-slate-400'
+                  }`} />
+                  <span className={`relative z-10 text-[10px] font-bold uppercase tracking-widest mt-3 transition-colors duration-500 ${
+                    liveSpeaking ? 'text-teal-200' : liveStreaming ? 'text-emerald-300' : 'text-slate-500'
                   }`}>
                     {liveStreaming 
-                      ? (language === 'bn' ? '🔴 চাপুন - বন্ধ হবে' : '🔴 TAP TO STOP') 
-                      : (language === 'bn' ? '🎙️ চাপুন - কথা বলুন' : '🎙️ TAP TO SPEAK')}
+                      ? (language === 'bn' ? 'শুনছি...' : 'LISTENING') 
+                      : (language === 'bn' ? 'বলুন' : 'TAP TO SPEAK')}
                   </span>
                 </button>
               </div>
 
-              <h4 className="text-2xl font-black mt-8 tracking-tight text-white">
-                {liveSpeaking 
-                  ? (language === 'bn' ? '🗣️ কেয়ারভয়েস এআই কথা বলছে...' : '🗣️ CareVoice AI is Speaking...') 
-                  : liveStreaming 
-                    ? (language === 'bn' ? '🎙️ শুনছি, নিঃসংকোচে বলুন...' : '🎙️ Listening... Speak freely!') 
-                    : (language === 'bn' ? 'সংযোগ শুরু হচ্ছে...' : 'Initializing Live Stream...')}
-              </h4>
-              <p className="text-sm text-slate-400 mt-2 max-w-md">
-                {language === 'bn' 
-                  ? 'গুগল জেমিনাই ৩.১ ফ্ল্যাশ লাইভ মডেলের সাথে রিয়েল-টাইমে প্রাকৃতিক কথোপকথন করুন।' 
-                  : 'Have a zero-latency, natural voice conversation powered by Gemini 3.1 Flash Live Preview.'}
-              </p>
+              <div className="mt-8 space-y-2 relative z-10">
+                <h4 className={`text-xl sm:text-2xl font-bold tracking-tight transition-colors duration-500 ${
+                  liveSpeaking ? 'text-teal-300' : liveStreaming ? 'text-white' : 'text-slate-400'
+                }`}>
+                  {liveSpeaking 
+                    ? (language === 'bn' ? 'এআই উত্তর দিচ্ছে...' : 'AI is speaking...') 
+                    : liveStreaming 
+                      ? (language === 'bn' ? 'আপনার কথা শুনছি...' : 'I am listening to you...') 
+                      : (language === 'bn' ? 'লাইভ সেশন শুরু করুন' : 'Start Live Session')}
+                </h4>
+                <p className="text-sm text-slate-500 max-w-sm mx-auto">
+                  {language === 'bn' 
+                    ? 'গুগল জেমিনাই এর সাথে রিয়েল-টাইমে স্বাভাবিকভাবে কথা বলুন।' 
+                    : 'Converse naturally in real-time with Google Gemini.'}
+                </p>
+              </div>
             </div>
 
             {/* Quick Action Controls & Contact Shortcuts */}

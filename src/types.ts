@@ -14,6 +14,7 @@ export interface User {
 
 export interface Medicine {
   id: string;
+  userId?: string;
   name: string;
   dosage: string;
   timeSlot: 'Morning' | 'Afternoon' | 'Evening' | 'Night';
@@ -26,6 +27,7 @@ export interface Medicine {
 
 export interface Reminder {
   id: string;
+  userId?: string;
   title: string;
   titleBn: string;
   time: string;
@@ -36,6 +38,7 @@ export interface Reminder {
 
 export interface Contact {
   id: string;
+  userId?: string;
   name: string;
   relationship: string;
   relationshipBn: string;
@@ -46,6 +49,7 @@ export interface Contact {
 
 export interface AIMemory {
   id: string;
+  userId?: string;
   category: 'Health' | 'Medication' | 'Preference' | 'Doctor' | 'Family';
   fact: string;
   factBn: string;
@@ -54,6 +58,7 @@ export interface AIMemory {
 
 export interface EmergencyLog {
   id: string;
+  userId?: string;
   timestamp: string;
   trigger: string;
   status: 'ACTIVE EMERGENCY' | 'Notified' | 'Resolved' | 'Dispatched' | 'Acknowledged';
@@ -63,6 +68,7 @@ export interface EmergencyLog {
 
 export interface LocationRecord {
   latitude: number;
+  userId?: string;
   longitude: number;
   accuracy: number;
   address?: string;
@@ -73,8 +79,19 @@ export interface LocationRecord {
 
 export interface ChatMessage {
   id: string;
+  userId?: string;
   sender: 'user' | 'ai';
   text: string;
   timestamp: string;
   language: Language;
+}
+
+export interface VoiceMessage {
+  id: string;
+  userId?: string;
+  sender: 'senior' | 'family';
+  audioData: string;
+  timestamp: string;
+  read: boolean;
+  archived?: boolean;
 }

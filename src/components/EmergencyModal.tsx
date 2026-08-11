@@ -99,6 +99,24 @@ export const EmergencyModal: React.FC<EmergencyModalProps> = ({
       utterance.rate = speechRate;
       utterance.pitch = 1.2;
       utterance.volume = Math.min(voiceVolume, 1.0);
+
+      const voices = window.speechSynthesis.getVoices();
+      const langVoices = voices.filter(v => 
+        v.lang.toLowerCase().startsWith(language === 'bn' ? 'bn' : 'en') || 
+        (language === 'bn' && (v.name.toLowerCase().includes('bangla') || v.name.toLowerCase().includes('bengali') || v.lang.toLowerCase().includes('bn')))
+      );
+
+      if (language === 'bn') {
+        const bdVoice = langVoices.find(v => v.lang.includes('bn') || v.name.toLowerCase().includes('bangla') || v.name.toLowerCase().includes('bengali')) || voices.find(v => v.lang.includes('bn'));
+        if (bdVoice) utterance.voice = bdVoice;
+      } else {
+        if (langVoices[0]) utterance.voice = langVoices[0];
+      }
+
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
+
       window.speechSynthesis.speak(utterance);
     }
   };
