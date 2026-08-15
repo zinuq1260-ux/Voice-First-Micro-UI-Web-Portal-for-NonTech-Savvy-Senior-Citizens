@@ -288,6 +288,114 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </div>
 
+          {/* SECTION 1.6: BENGALI VOICE FEEDBACK TOGGLE & CONTROLS */}
+          <div className="p-5 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/30 border-2 border-emerald-500/40 space-y-4">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-3">
+                <div className="p-3 rounded-xl bg-emerald-600 text-white">
+                  <Volume1 className="w-6 h-6 animate-pulse" />
+                </div>
+                <div>
+                  <h4 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+                    <span>{language === 'bn' ? 'বাংলা ভয়েস ফিডব্যাক (সব বাটনে ভয়েস)' : 'Bengali Touch Voice Feedback'}</span>
+                    <span className="px-2 py-0.5 text-[10px] font-black rounded-full bg-emerald-600 text-white uppercase">
+                      {language === 'bn' ? 'অ্যাক্সেসিবিলিটি' : 'Accessibility'}
+                    </span>
+                  </h4>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    {language === 'bn' ? 'যেকোনো বাটনে ক্লিক করলে তার নাম বাংলায় শুনাবে' : 'Automatically speaks visible text in Bengali when tapping any button or option'}
+                  </p>
+                </div>
+              </div>
+
+              {/* ON / OFF Switch */}
+              <button
+                onClick={() => {
+                  const current = localStorage.getItem('carevoice_bengali_voice_enabled');
+                  const nextState = current === null ? false : !JSON.parse(current);
+                  localStorage.setItem('carevoice_bengali_voice_enabled', JSON.stringify(nextState));
+                  // Trigger re-render by dispatching event
+                  window.dispatchEvent(new Event('storage'));
+                  // Force state update in modal
+                  setIsPlayingTest(prev => !prev);
+                  setTimeout(() => setIsPlayingTest(prev => !prev), 50);
+                }}
+                className={`w-14 h-8 rounded-full p-1 transition-colors cursor-pointer flex items-center ${
+                  (localStorage.getItem('carevoice_bengali_voice_enabled') === null || JSON.parse(localStorage.getItem('carevoice_bengali_voice_enabled') || 'true'))
+                    ? 'bg-emerald-600'
+                    : 'bg-slate-300 dark:bg-slate-600'
+                }`}
+              >
+                <div
+                  className={`w-6 h-6 rounded-full bg-white transition-transform ${
+                    (localStorage.getItem('carevoice_bengali_voice_enabled') === null || JSON.parse(localStorage.getItem('carevoice_bengali_voice_enabled') || 'true'))
+                      ? 'translate-x-6'
+                      : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* Pitch & Speed adjustment */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+              <div>
+                <label className="text-xs font-black uppercase text-slate-600 dark:text-slate-300 block mb-1">
+                  {language === 'bn' ? 'পিচ / সাউন্ড হাইনেস (Pitch):' : 'Voice Pitch:'}
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { pitch: 0.85, label: 'গম্ভীর' },
+                    { pitch: 1.0, label: 'স্বাভাবিক' },
+                    { pitch: 1.15, label: 'উচ্চ' }
+                  ].map(p => (
+                    <button
+                      key={p.pitch}
+                      onClick={() => {
+                        localStorage.setItem('carevoice_tts_pitch', p.pitch.toString());
+                        window.dispatchEvent(new Event('storage'));
+                      }}
+                      className={`py-1.5 px-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                        (localStorage.getItem('carevoice_tts_pitch') || '1.0') === p.pitch.toString()
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-black uppercase text-slate-600 dark:text-slate-300 block mb-1">
+                  {language === 'bn' ? 'ভয়েসের গতি (Speed):' : 'Voice Speed:'}
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { rate: 0.8, label: 'ধীর' },
+                    { rate: 1.0, label: 'স্বাভাবিক' },
+                    { rate: 1.2, label: 'দ্রুত' }
+                  ].map(r => (
+                    <button
+                      key={r.rate}
+                      onClick={() => {
+                        localStorage.setItem('carevoice_tts_rate', r.rate.toString());
+                        window.dispatchEvent(new Event('storage'));
+                      }}
+                      className={`py-1.5 px-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                        (localStorage.getItem('carevoice_tts_rate') || '1.0') === r.rate.toString()
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
           {/* SECTION 2: TEXT & FONT SIZE CONTROL SYSTEM */}
           <div className="p-5 rounded-2xl bg-blue-50/60 dark:bg-blue-950/30 border-2 border-blue-500/40 space-y-4">
             <div className="flex items-center gap-3">

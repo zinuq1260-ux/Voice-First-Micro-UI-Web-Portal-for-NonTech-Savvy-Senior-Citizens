@@ -1,0 +1,22 @@
+{
+  "users": [],
+  "userStore": {
+    "default-guest-user": {
+      "medicines": [],
+      "reminders": [],
+      "contacts": [],
+      "memories": [],
+      "emergencyLogs": [],
+      "moodTrends": [],
+      "voiceMessages": [],
+      "lastKnownLocation": {
+        "latitude": 23.8103,
+        "longitude": 90.4125,
+        "accuracy": 12,
+        "address": "Dhaka, Bangladesh (Home Area)",
+        "addressBn": "ঢাকা, বাংলাদেশ (বাসা সংলগ্ন এলাকা)",
+        "timestamp": "2026-08-15T04:06:34.000Z"
+      }
+    }
+  }
+}

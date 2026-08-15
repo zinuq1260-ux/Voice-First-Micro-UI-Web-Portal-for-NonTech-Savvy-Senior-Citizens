@@ -50,6 +50,19 @@ export const FamilyPortal: React.FC<FamilyPortalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'overview' | 'location' | 'medicines' | 'contacts' | 'reminders' | 'alerts' | 'messages'>('overview');
   const [moodTrends, setMoodTrends] = useState<any[]>([]);
+
+  // Separate Voice Feedback state for Family Portal
+  const [familyVoiceEnabled, setFamilyVoiceEnabled] = useState<boolean>(() => {
+    const saved = localStorage.getItem('carevoice_family_voice_enabled');
+    return saved !== null ? JSON.parse(saved) : true;
+  });
+
+  const toggleFamilyVoice = () => {
+    const nextState = !familyVoiceEnabled;
+    setFamilyVoiceEnabled(nextState);
+    localStorage.setItem('carevoice_family_voice_enabled', JSON.stringify(nextState));
+    window.dispatchEvent(new Event('storage'));
+  };
   useEffect(() => {
     const token = localStorage.getItem('carevoice_token');
     fetch('/api/mood/trends', {
@@ -240,13 +253,33 @@ export const FamilyPortal: React.FC<FamilyPortalProps> = ({
   const adherenceRate = medicines.length > 0 ? Math.round((takenCount / medicines.length) * 100) : 100;
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8 space-y-8 pb-20">
+    <div data-family-portal="true" id="family-portal-container" className="max-w-6xl mx-auto px-4 py-8 space-y-8 pb-20">
       {/* Portal Header */}
       <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 border border-slate-800 rounded-3xl p-8 text-white shadow-xl flex flex-wrap items-center justify-between gap-6">
         <div className="space-y-2">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/30 text-xs font-black uppercase tracking-wider">
-            <Users className="w-4 h-4 text-indigo-400" />
-            <span>Family Clinical Control</span>
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/30 text-xs font-black uppercase tracking-wider">
+              <Users className="w-4 h-4 text-indigo-400" />
+              <span>Family Clinical Control</span>
+            </div>
+
+            {/* Dedicated Family Portal Voice Speech Toggle Button */}
+            <button
+              onClick={toggleFamilyVoice}
+              className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold transition-all border cursor-pointer ${
+                familyVoiceEnabled
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50 hover:bg-emerald-500/30'
+                  : 'bg-rose-500/20 text-rose-300 border-rose-500/50 hover:bg-rose-500/30'
+              }`}
+              title="Family Portal Voice Speech Feedback ON/OFF"
+            >
+              {familyVoiceEnabled ? <Volume2 className="w-3.5 h-3.5 text-emerald-400" /> : <VolumeX className="w-3.5 h-3.5 text-rose-400" />}
+              <span>
+                {language === 'bn' 
+                  ? (familyVoiceEnabled ? 'ফ্যামিলি পোর্টাল ভয়েস: চালু' : 'ফ্যামিলি পোর্টাল ভয়েস: বন্ধ')
+                  : (familyVoiceEnabled ? 'Family Voice: ON' : 'Family Voice: OFF')}
+              </span>
+            </button>
           </div>
           <h2 className="text-3xl font-sans font-black tracking-tight">
             {language === 'bn' ? 'পরিবার পোর্টাল ও রিমোট কন্ট্রোল' : 'Family Management & Remote App Control'}

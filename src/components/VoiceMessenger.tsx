@@ -14,6 +14,8 @@ export const VoiceMessenger: React.FC<VoiceMessengerProps> = ({ role, language }
 
   const [summary, setSummary] = useState<string | null>(null);
   const [isSummarizing, setIsSummarizing] = useState(false);
+  const [playingId, setPlayingId] = useState<string | null>(null);
+  const currentAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const generateSummary = async () => {
     try {
@@ -62,48 +64,86 @@ export const VoiceMessenger: React.FC<VoiceMessengerProps> = ({ role, language }
       })
       .catch(err => {
         console.error(err);
-        // Only set error if not already showing one to avoid spam
-        setErrorLog(prev => prev ? prev : "Failed to sync messages");
       });
   };
 
   useEffect(() => {
     fetchMessages();
-    const interval = setInterval(fetchMessages, 5000); // Polling for new messages
+    const interval = setInterval(fetchMessages, 4000); // Polling for new messages
     return () => clearInterval(interval);
   }, []);
 
   const startRecording = async () => {
     try {
+      setErrorLog(null);
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error(language === 'bn' ? 'আপনার ব্রাউজারে মাইক্রোফোন সাপোর্ট নেই।' : 'Microphone audio recording is not supported on this browser.');
+      }
+
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mediaRecorder = new MediaRecorder(stream);
+      
+      let options: MediaRecorderOptions = {};
+      if (typeof MediaRecorder.isTypeSupported === 'function') {
+        if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
+          options = { mimeType: 'audio/webm;codecs=opus' };
+        } else if (MediaRecorder.isTypeSupported('audio/webm')) {
+          options = { mimeType: 'audio/webm' };
+        } else if (MediaRecorder.isTypeSupported('audio/mp4')) {
+          options = { mimeType: 'audio/mp4' };
+        } else if (MediaRecorder.isTypeSupported('audio/aac')) {
+          options = { mimeType: 'audio/aac' };
+        }
+      }
+
+      const mediaRecorder = new MediaRecorder(stream, options);
       mediaRecorderRef.current = mediaRecorder;
       chunksRef.current = [];
 
       mediaRecorder.ondataavailable = e => {
-        if (e.data.size > 0) chunksRef.current.push(e.data);
+        if (e.data && e.data.size > 0) {
+          chunksRef.current.push(e.data);
+        }
       };
 
       mediaRecorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: mediaRecorder.mimeType });
+        const mimeType = mediaRecorder.mimeType || (chunksRef.current[0] && chunksRef.current[0].type) || 'audio/webm';
+        const blob = new Blob(chunksRef.current, { type: mimeType });
+        
+        if (blob.size === 0) {
+          setErrorLog(language === 'bn' ? "কোনো অডিও রেকর্ড হয়নি (অডিও খালি)। আবার চেষ্টা করুন।" : "No audio captured. Please try recording again.");
+          stream.getTracks().forEach(track => track.stop());
+          return;
+        }
+
         const reader = new FileReader();
         reader.readAsDataURL(blob);
         reader.onloadend = () => {
           const base64AudioMessage = reader.result as string;
-          sendVoiceMessage(base64AudioMessage);
+          if (!base64AudioMessage || base64AudioMessage.length < 50) {
+            setErrorLog(language === 'bn' ? "অডিও রেকর্ড করতে ব্যর্থ হয়েছে।" : "Audio encoding failed.");
+          } else {
+            sendVoiceMessage(base64AudioMessage);
+          }
         };
         stream.getTracks().forEach(track => track.stop());
       };
 
-      mediaRecorder.start();
+      mediaRecorder.start(200); // collect chunks every 200ms
       setIsRecording(true);
       setRecordingTime(0);
       timerRef.current = setInterval(() => {
         setRecordingTime(prev => prev + 1);
       }, 1000);
-    } catch (err) {
+    } catch (err: any) {
       console.error("Error accessing microphone:", err);
-      setErrorLog(language === 'bn' ? "মাইক্রোফোন অ্যাক্সেস করতে সমস্যা হয়েছে: " + err.message : "Microphone access error: " + err.message);
+      const errMsg = err?.message || String(err);
+      if (err?.name === 'NotAllowedError' || errMsg.toLowerCase().includes('permission') || errMsg.toLowerCase().includes('denied')) {
+        setErrorLog(language === 'bn' 
+          ? "মাইক্রোফোনের অনুমতি দেওয়া হয়নি। অনুগ্রহ করে ব্রাউজারে মাইক্রোফোনের অনুমতি (Permission) দিন।" 
+          : "Microphone permission denied. Please allow microphone access in your browser settings.");
+      } else {
+        setErrorLog(language === 'bn' ? "মাইক্রোফোন সমস্যা: " + errMsg : "Microphone error: " + errMsg);
+      }
     }
   };
 
@@ -143,14 +183,15 @@ export const VoiceMessenger: React.FC<VoiceMessengerProps> = ({ role, language }
       fetchMessages();
     } catch (err: any) {
       console.error("Send error:", err);
-      setErrorLog(err.message || "Network error");
+      const msg = err.message || (language === 'bn' ? 'নেটওয়ার্ক সংযোগে ব্যর্থ' : 'Network error');
+      setErrorLog(msg);
       setFailedMessages(prev => {
         if (prev.find(m => m.audioData === audioData)) return prev;
         return [...prev, {
           id: 'failed-' + Date.now(),
           audioData,
           timestamp: new Date().toISOString(),
-          errorMsg: err.message || "Network error"
+          errorMsg: msg
         }];
       });
     }
@@ -198,10 +239,40 @@ export const VoiceMessenger: React.FC<VoiceMessengerProps> = ({ role, language }
   };
 
   const playMessage = (msg: VoiceMessage) => {
-    const audio = new Audio(msg.audioData);
-    audio.play();
-    if (!msg.read && msg.sender !== role) {
-      markAsRead(msg.id);
+    try {
+      if (playingId === msg.id && currentAudioRef.current) {
+        currentAudioRef.current.pause();
+        setPlayingId(null);
+        return;
+      }
+
+      if (currentAudioRef.current) {
+        currentAudioRef.current.pause();
+      }
+
+      const audio = new Audio(msg.audioData);
+      currentAudioRef.current = audio;
+      setPlayingId(msg.id);
+
+      audio.onended = () => {
+        setPlayingId(null);
+      };
+      audio.onerror = () => {
+        setPlayingId(null);
+        setErrorLog(language === 'bn' ? "অডিও প্লে করতে সমস্যা হয়েছে।" : "Failed to play audio message.");
+      };
+
+      audio.play().catch(err => {
+        console.error("Audio playback error:", err);
+        setPlayingId(null);
+      });
+
+      if (!msg.read && msg.sender !== role) {
+        markAsRead(msg.id);
+      }
+    } catch (err: any) {
+      console.error(err);
+      setPlayingId(null);
     }
   };
 
@@ -316,12 +387,18 @@ export const VoiceMessenger: React.FC<VoiceMessengerProps> = ({ role, language }
                     <button 
                       onClick={() => playMessage(msg)}
                       className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 shadow-sm cursor-pointer hover:scale-105 transition-transform ${
-                        !isMine && !msg.read 
-                          ? 'bg-amber-400 text-amber-950 animate-pulse' 
-                          : 'bg-white dark:bg-slate-700 text-slate-800 dark:text-white'
+                        playingId === msg.id
+                          ? 'bg-teal-500 text-white dark:bg-teal-600'
+                          : (!isMine && !msg.read 
+                            ? 'bg-amber-400 text-amber-950 animate-pulse' 
+                            : 'bg-white dark:bg-slate-700 text-slate-800 dark:text-white')
                       }`}
                     >
-                      <Play className="w-5 h-5 ml-1" />
+                      {playingId === msg.id ? (
+                        <Square className="w-4 h-4 fill-current" />
+                      ) : (
+                        <Play className="w-5 h-5 ml-1" />
+                      )}
                     </button>
                     <div className="flex-1">
                       <div className="flex justify-between items-center mb-1">

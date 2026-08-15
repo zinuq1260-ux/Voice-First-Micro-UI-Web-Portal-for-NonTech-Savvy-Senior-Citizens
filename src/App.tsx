@@ -7,9 +7,10 @@ import { EmergencyModal } from './components/EmergencyModal';
 import { AIMemoryModal } from './components/AIMemoryModal';
 import { AuthModal } from './components/AuthModal';
 import { SettingsModal } from './components/SettingsModal';
+import { UserProfileModal } from './components/UserProfileModal';
 import { MedicineAlarmAlert } from './components/MedicineAlarmAlert';
-import { FloatingVoiceButton } from './components/FloatingVoiceButton';
 import { useWelcomeSpeech } from './hooks/useWelcomeSpeech';
+import { useBengaliTTS } from './hooks/useBengaliTTS';
 import { Language, UserRole, User, Medicine, Reminder, Contact, EmergencyLog, VoiceGender, LocationRecord } from './types';
 import { api, authStorage } from './services/api';
 
@@ -60,6 +61,13 @@ export default function App() {
     voiceVolume,
     speechRate,
     enabled: true
+  });
+
+  // Global Bengali Voice Feedback for clickable UI elements
+  useBengaliTTS({
+    enabled: true,
+    rate: speechRate,
+    language: language === 'bn' ? 'bn-BD' : 'en-US'
   });
 
   const [highContrast, setHighContrast] = useState(false);
@@ -128,6 +136,7 @@ export default function App() {
   const [isMemoryOpen, setIsMemoryOpen] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
 
   const checkEmergencyStatus = async () => {
     if (!authToken) return;
@@ -429,6 +438,7 @@ export default function App() {
         onOpenVoice={() => setIsVoiceOpen(true)}
         onOpenMemory={() => setIsMemoryOpen(true)}
         onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenProfile={() => setIsProfileOpen(true)}
         hasActiveEmergency={!!activeEmergencyAlert}
       />
 
@@ -482,14 +492,6 @@ export default function App() {
         )}
       </main>
 
-      {/* Persistent Big Floating AI Voice Button */}
-      {role === 'senior' && (
-        <FloatingVoiceButton
-          onOpenVoice={() => setIsVoiceOpen(true)}
-          language={language}
-        />
-      )}
-
       {/* Modals */}
       <VoiceCompanionModal
         isOpen={isVoiceOpen}
@@ -541,6 +543,13 @@ export default function App() {
         setHighContrast={setHighContrast}
         voiceGender={voiceGender}
         setVoiceGender={setVoiceGender}
+      />
+
+      <UserProfileModal
+        isOpen={isProfileOpen}
+        onClose={() => setIsProfileOpen(false)}
+        language={language}
+        user={user}
       />
 
       {/* Global Emergency Medicine Alarm System */}

@@ -20,9 +20,13 @@ export const userStorage = {
     }
   },
   setItem: <T>(userId: string | null, key: string, value: T): void => {
-    const scopedKey = getScopedKey(userId, key);
-    const val = typeof value === 'string' ? value : JSON.stringify(value);
-    localStorage.setItem(scopedKey, val);
+    try {
+      const scopedKey = getScopedKey(userId, key);
+      const val = typeof value === 'string' ? value : JSON.stringify(value);
+      localStorage.setItem(scopedKey, val);
+    } catch (e) {
+      console.error('Failed to set item in localStorage:', e);
+    }
   },
   removeItem: (userId: string | null, key: string): void => {
     const scopedKey = getScopedKey(userId, key);
@@ -208,13 +212,11 @@ export class ApiService {
   }
 
   async fetchEmergencyLogs(): Promise<EmergencyLog[]> {
-    if (!this.token) return [];
     const res = await fetch('/api/emergency/logs', { headers: this.getHeaders() });
     return res.ok ? res.json() : [];
   }
 
   async checkEmergencyStatus(): Promise<{ hasActiveEmergency: boolean; activeLog: EmergencyLog | null; logs: EmergencyLog[] }> {
-    if (!this.token) return { hasActiveEmergency: false, activeLog: null, logs: [] };
     const res = await fetch('/api/emergency/status', { headers: this.getHeaders() });
     if (!res.ok) return { hasActiveEmergency: false, activeLog: null, logs: [] };
     return res.json();
@@ -243,7 +245,6 @@ export class ApiService {
   }
 
   async fetchLastKnownLocation(): Promise<LocationRecord | null> {
-    if (!this.token) return null;
     const res = await fetch('/api/location/last-known', {
       headers: this.getHeaders({ 'x-family-access': 'true' })
     });
@@ -270,7 +271,6 @@ export class ApiService {
   }
 
   async fetchVoiceMessages(): Promise<any[]> {
-    if (!this.token) return [];
     const res = await fetch('/api/voice-messages', { headers: this.getHeaders() });
     return res.ok ? res.json() : [];
   }

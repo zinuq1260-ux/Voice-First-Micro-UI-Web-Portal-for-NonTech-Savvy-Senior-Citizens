@@ -12,6 +12,24 @@ export interface User {
   createdAt?: string;
 }
 
+export interface UserProfile {
+  id?: string;
+  name: string;
+  age: string | number;
+  gender: string;
+  bloodGroup: 'A+' | 'A-' | 'B+' | 'B-' | 'O+' | 'O-' | 'AB+' | 'AB-';
+  phone: string;
+  emergencyPhone: string;
+  emergencyContactName: string;
+  location: string;
+  medicalConditions: string;
+  allergies: string;
+  doctorName: string;
+  doctorPhone: string;
+  hospitalName: string;
+  avatarUrl?: string;
+}
+
 export interface Medicine {
   id: string;
   userId?: string;

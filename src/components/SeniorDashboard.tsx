@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Mic, Phone, Pill, Clock, ShieldAlert, CheckCircle2, Circle, Droplets, Volume2, Calendar, HeartPulse, UserCheck, Sparkles, AlertCircle, BellRing, Globe, Search, X, PhoneCall, MessageCircle, Lock, Sliders } from 'lucide-react';
+import { Mic, Phone, Pill, Clock, ShieldAlert, CheckCircle2, Circle, Droplets, Volume2, Calendar, HeartPulse, UserCheck, Sparkles, AlertCircle, BellRing, Globe, Search, X, PhoneCall, MessageCircle, Lock, Sliders, Zap } from 'lucide-react';
 import { Medicine, Reminder, Contact, Language, VoiceGender, User } from '../types';
 import { VoiceMessenger } from './VoiceMessenger';
 import { api } from '../services/api';
+import { translateToBengaliText } from '../utils/bengaliTranslator';
 
 interface SeniorDashboardProps {
   user?: User | null;
@@ -276,63 +277,56 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
   };
 
   const getBengaliMedicineSpeech = (med: Medicine) => {
-    let slotBn = 'সময়';
-    if (med.timeSlot === 'Morning') slotBn = 'সকালে';
-    else if (med.timeSlot === 'Afternoon') slotBn = 'দুপুরে';
-    else if (med.timeSlot === 'Evening') slotBn = 'সন্ধ্যায়';
-    else if (med.timeSlot === 'Night') slotBn = 'রাতে';
+    const nameBn = translateToBengaliText(med.name);
+    const dosageBn = translateToBengaliText(med.dosage);
+    const slotBn = translateToBengaliText(med.timeSlot);
+    const timeBn = translateToBengaliText(med.time);
+    const instBn = med.instructions ? translateToBengaliText(med.instructions) : '';
+    const takenBn = med.takenAt ? `খাওয়া হয়েছে ${translateToBengaliText(med.takenAt)}-এ` : '';
 
-    const engToBnDigits: { [key: string]: string } = {
-      '0': '০', '1': '১', '2': '২', '3': '৩', '4': '৪',
-      '5': '৫', '6': '৬', '7': '৭', '8': '৮', '9': '৯'
-    };
+    let speech = `${nameBn}। ${dosageBn}। ${slotBn}, ${timeBn}`;
+    if (takenBn) {
+      speech += `। ${takenBn}`;
+    }
+    if (instBn) {
+      speech += `। ${instBn}`;
+    }
+    return speech;
+  };
 
-    const translateToBn = (text: string) => {
-      if (!text) return '';
-      let bn = text.toLowerCase();
-      // med names
-      bn = bn.replace(/napa/g, 'নাপা');
-      bn = bn.replace(/extra/g, 'এক্সট্রা');
-      bn = bn.replace(/plus/g, 'প্লাস');
-      bn = bn.replace(/max/g, 'ম্যাক্স');
-      bn = bn.replace(/seclo/g, 'সেকলো');
-      bn = bn.replace(/monas/g, 'মোনাস');
-      bn = bn.replace(/sergel/g, 'সারজেল');
-      bn = bn.replace(/ecorex/g, 'ইকোরেক্স');
-      bn = bn.replace(/azithromycin/g, 'অ্যাজিথ্রোমাইসিন');
-      bn = bn.replace(/paracetamol/g, 'প্যারাসিটামল');
-      // instructions
-      bn = bn.replace(/take with water/g, 'পানির সাথে খাবেন');
-      bn = bn.replace(/after meal/g, 'খাবার পর');
-      bn = bn.replace(/before meal/g, 'খাবার আগে');
-      bn = bn.replace(/after dinner/g, 'রাতের খাবারের পর');
-      bn = bn.replace(/before dinner/g, 'রাতের খাবারের আগে');
-      bn = bn.replace(/after lunch/g, 'দুপুরের খাবারের পর');
-      bn = bn.replace(/before lunch/g, 'দুপুরের খাবারের আগে');
-      bn = bn.replace(/after breakfast/g, 'সকালের নাস্তার পর');
-      bn = bn.replace(/before breakfast/g, 'সকালের নাস্তার আগে');
-      // dosages
-      bn = bn.replace(/tablet/g, 'ট্যাবলেট');
-      bn = bn.replace(/capsule/g, 'ক্যাপসুল');
-      bn = bn.replace(/spoon/g, 'চামচ');
-      bn = bn.replace(/pill/g, 'পিল');
-      bn = bn.replace(/syrup/g, 'সিরাপ');
-      bn = bn.replace(/mg/g, 'মিলিগ্রাম');
-      bn = bn.replace(/ml/g, 'মিলিলিটার');
-      // time
-      bn = bn.replace(/am/g, 'এএম');
-      bn = bn.replace(/pm/g, 'পিএম');
-      // digits
-      bn = bn.replace(/[0-9]/g, char => engToBnDigits[char] || char);
-      return bn;
-    };
+  const speakFullMedicineSchedule = () => {
+    if (medicines.length === 0) {
+      speakText(language === 'bn' ? 'আজকের দিনে কোনো ওষুধ নির্ধারণ করা নেই।' : 'No medicines scheduled for today.');
+      return;
+    }
 
-    const nameBn = translateToBn(med.name);
-    const dosageBn = translateToBn(med.dosage);
-    const timeBn = translateToBn(med.time);
-    const instBn = translateToBn(med.instructions || 'পানির সাথে সেবন করুন');
+    let speech = language === 'bn'
+      ? `আজকের ওষুধের তালিকা: `
+      : `Today's medicine list: `;
 
-    return `আপনার ${slotBn}র ওষুধ: ${nameBn}, পরিমাণ: ${dosageBn}। সময়: ${timeBn}। নির্দেশ: ${instBn}`;
+    medicines.forEach((med, index) => {
+      let slotBn = 'সময়';
+      if (med.timeSlot === 'Morning') slotBn = 'সকালে';
+      else if (med.timeSlot === 'Afternoon') slotBn = 'দুপুরে';
+      else if (med.timeSlot === 'Evening') slotBn = 'সন্ধ্যায়';
+      else if (med.timeSlot === 'Night') slotBn = 'রাতে';
+
+      const nameBn = translateToBengaliText(med.name);
+      const dosageBn = translateToBengaliText(med.dosage);
+      const timeBn = translateToBengaliText(med.time);
+      const instBn = translateToBengaliText(med.instructions || 'পানির সাথে সেবন করুন');
+      const statusBn = med.taken
+        ? (language === 'bn' ? 'খাওয়া হয়েছে' : 'taken')
+        : (language === 'bn' ? 'এখনও বাকি' : 'pending');
+
+      if (language === 'bn') {
+        speech += `${index + 1}: ${slotBn} ${timeBn}-এ ${nameBn}, ${dosageBn}, ${instBn}। `;
+      } else {
+        speech += `${index + 1}: ${med.timeSlot} ${med.time} ${med.name}, dosage ${med.dosage}, ${med.instructions || ''}. `;
+      }
+    });
+
+    speakText(speech);
   };
 
   const todayMedicines = medicines;
@@ -372,8 +366,12 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
           </h2>
           <p className="text-base sm:text-xl font-medium text-slate-600 dark:text-slate-300">
             {isVoiceOpen
-              ? (language === 'bn' ? '🔴 এআই সেবক চালু আছে - বন্ধ করতে আবার স্পিকারে চাপুন' : '🔴 AI Companion Active - Tap Speaker again to turn OFF')
-              : (language === 'bn' ? 'কথা বলতে "হ্যালো কেয়ার" বলুন অথবা নিচে চাপ দিন' : 'Say "Hello Care" to talk to me')}
+              ? (language === 'bn' ? '🔴 এআই সেবক চালু আছে — বন্ধ করতে ১-বার চাপুন' : '🔴 AI Companion Active — Tap once to turn OFF')
+              : (language === 'bn' ? 'কথা বলতে ১-বার চাপ দিন অথবা "হ্যালো কেয়ার" বলুন' : 'Single Tap big mic to speak with me')}
+          </p>
+          <p className="text-xs font-bold text-teal-600 dark:text-teal-400 flex items-center justify-center gap-1.5">
+            <Zap className="w-3.5 h-3.5 fill-teal-500" />
+            <span>{language === 'bn' ? 'এডভান্সড ১-টেপ অন/অফ সিস্টেম (লং প্রেসের প্রয়োজন নেই)' : 'Advanced 1-Tap Toggle System (No Long Press Needed)'}</span>
           </p>
         </div>
 
@@ -417,54 +415,13 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
                 <Mic className={`w-12 h-12 sm:w-16 sm:h-16 text-white drop-shadow-md relative z-10 ${isVoiceOpen ? 'animate-bounce text-amber-200' : ''}`} />
                 <span className="text-xs sm:text-sm font-black tracking-widest text-white mt-1 uppercase relative z-10">
                   {isVoiceOpen 
-                    ? (language === 'bn' ? 'বন্ধ (OFF)' : 'OFF / STOP')
-                    : (language === 'bn' ? 'বলুন (SPEAK)' : 'SPEAK')
+                    ? (language === 'bn' ? '১-টেপ বন্ধ' : '1-TAP OFF')
+                    : (language === 'bn' ? '১-টেপ চালু' : '1-TAP ON')
                   }
                 </span>
               </button>
             </div>
           </div>
-        </div>
-
-        {/* Auxiliary Controls */}
-        <div className="flex flex-wrap items-center justify-center gap-3 pt-2 max-w-2xl mx-auto">
-          <button
-            onClick={() => {
-              const totalCount = medicines.length;
-              if (totalCount === 0) {
-                speakText(language === 'bn' ? 'আজকের জন্য কোনো ওষুধ যোগ করা হয়নি।' : 'No medicines added for today.');
-              } else {
-                speakText(language === 'bn' 
-                  ? `আজকের দিনে আপনার ${totalCount} টির মধ্যে ${takenCount} টি ওষুধ খাওয়া সম্পন্ন হয়েছে।` 
-                  : `You have taken ${takenCount} of ${totalCount} medicines today.`);
-              }
-            }}
-            className="px-5 py-3 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm sm:text-base shadow-md flex items-center gap-2 border border-teal-500 cursor-pointer transition-transform active:scale-95"
-          >
-            <Volume2 className="w-5 h-5" />
-            <span>{language === 'bn' ? 'অবস্থা শুনুন' : 'Listen Status'}</span>
-          </button>
-
-          <button
-            onClick={() => {
-              window.dispatchEvent(new CustomEvent('trigger-medicine-alarm', {
-                detail: {
-                  id: 'test_alarm_id',
-                  name: language === 'bn' ? 'জরুরী প্যারাসিটামল ৫০০ মিগ্রা' : 'Emergency Paracetamol 500mg',
-                  dosage: '1 tablet',
-                  timeSlot: 'Morning',
-                  time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                  instructions: language === 'bn' ? 'পানি দিয়ে সেবন করুন' : 'Take with water after meal',
-                  taken: false,
-                  color: 'red'
-                }
-              }));
-            }}
-            className="px-5 py-3 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm sm:text-base shadow-md flex items-center gap-2 border border-red-500 cursor-pointer transition-transform active:scale-95"
-          >
-            <BellRing className="w-5 h-5 text-yellow-300 animate-bounce" />
-            <span>{language === 'bn' ? '🚨 জরুরী অ্যালার্ম টেস্ট' : '🚨 Test Alarm Siren'}</span>
-          </button>
         </div>
 
       </div>
@@ -491,7 +448,7 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
             href="#medicines-section"
             className="mt-6 w-full py-3 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 dark:bg-teal-900/30 dark:text-teal-200 font-bold text-center transition-colors block"
           >
-            {language === 'bn' ? 'ওষুধগুলো দেখুন' : 'View Medicines'}
+            {language === 'bn' ? 'ওষুধ তালিকা দেখুন' : 'View Medicines'}
           </a>
         </div>
 
@@ -587,14 +544,18 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
         {/* Left 2 Cols: Medicine Schedule */}
         <div className="lg:col-span-2 premium-card !p-8 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h3 className={`${headingScaleClass} font-display font-black text-slate-800 dark:text-white flex items-center gap-3`}>
-                <Pill className="w-8 h-8 text-teal-600" />
-                <span>{language === 'bn' ? 'আজকের ওষুধ তালিকা' : 'Today Medication Schedule'}</span>
-              </h3>
-              <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">
-                {language === 'bn' ? 'ওষুধ খাওয়ার পর ডানপাশের বক্সে টিক দিন' : 'Tap the circle when you take your medicine'}
-              </p>
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-2xl bg-teal-100 dark:bg-teal-900/50 text-teal-600">
+                <Pill className="w-8 h-8" />
+              </div>
+              <div>
+                <h3 className={`${headingScaleClass} font-display font-black text-slate-800 dark:text-white flex items-center gap-2`}>
+                  <span>{language === 'bn' ? 'আজকের ওষুধ তালিকা' : 'Today Medication Schedule'}</span>
+                </h3>
+                <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">
+                  {language === 'bn' ? 'ওষুধে চাপ দিলে লেখাটি পড়ে শোনাবে (TTS)' : 'Tap medicine box to read aloud via TTS'}
+                </p>
+              </div>
             </div>
             <div className="flex flex-wrap gap-1.5 bg-slate-100 dark:bg-slate-700 p-1.5 rounded-2xl">
               <button
@@ -653,60 +614,69 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
                   if (selectedCategory === 'night') return m.timeSlot === 'Night';
                   return true;
                 })
-                .map((med) => (
-                  <div
-                    key={med.id}
-                    className={`p-6 rounded-2xl border-2 transition-all flex items-center justify-between gap-4 ${
-                      med.taken
-                        ? 'bg-teal-50/50 border-teal-200 dark:bg-teal-950/20 dark:border-teal-800'
-                        : 'bg-white border-slate-200 dark:bg-slate-800 dark:border-slate-700 shadow-sm'
-                    }`}
-                  >
-                    <div className="flex items-center gap-4">
-                      <button
-                        onClick={() => onToggleMedicine(med.id, !med.taken)}
-                        className="w-12 h-12 rounded-2xl flex items-center justify-center transition-transform active:scale-95"
-                      >
-                        {med.taken ? (
-                          <CheckCircle2 className="w-10 h-10 text-teal-600 fill-teal-100" />
-                        ) : (
-                          <Circle className="w-10 h-10 text-slate-300 hover:text-teal-500" />
-                        )}
-                      </button>
-                      <div>
-                        <div className="flex items-center gap-3">
-                          <h4 className={`${textScaleClass} font-bold text-slate-800 dark:text-white ${med.taken ? 'line-through text-slate-400' : ''}`}>
-                            {med.name}
-                          </h4>
-                          <span className={`text-xs px-2.5 py-1 rounded-full font-bold ${med.color}`}>
-                            {med.dosage}
-                          </span>
+                .map((med) => {
+                  const phrase = language === 'bn' 
+                    ? getBengaliMedicineSpeech(med)
+                    : `${med.name}, dosage ${med.dosage}, scheduled for ${med.timeSlot} at ${med.time}. ${med.instructions || ''}`;
+
+                  return (
+                    <div
+                      key={med.id}
+                      onClick={() => speakText(phrase)}
+                      className={`p-6 rounded-2xl border-2 transition-all flex items-center justify-between gap-4 cursor-pointer hover:border-teal-500 hover:shadow-md active:scale-[0.99] ${
+                        med.taken
+                          ? 'bg-teal-50/50 border-teal-200 dark:bg-teal-950/20 dark:border-teal-800'
+                          : 'bg-white border-slate-200 dark:bg-slate-800 dark:border-slate-700 shadow-sm'
+                      }`}
+                    >
+                      <div className="flex items-center gap-4">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleMedicine(med.id, !med.taken);
+                          }}
+                          className="w-12 h-12 rounded-2xl flex items-center justify-center transition-transform active:scale-95 shrink-0"
+                          title={language === 'bn' ? 'ওষুধ খাওয়া সম্পন্ন চিহ্নিত করতে টিক দিন' : 'Mark as taken'}
+                        >
+                          {med.taken ? (
+                            <CheckCircle2 className="w-10 h-10 text-teal-600 fill-teal-100" />
+                          ) : (
+                            <Circle className="w-10 h-10 text-slate-300 hover:text-teal-500" />
+                          )}
+                        </button>
+                        <div>
+                          <div className="flex items-center gap-3 flex-wrap">
+                            <h4 className={`${textScaleClass} font-bold text-slate-800 dark:text-white ${med.taken ? 'line-through text-slate-400' : ''}`}>
+                              {language === 'bn' ? translateToBengaliText(med.name) : med.name}
+                            </h4>
+                            <span className={`text-xs px-2.5 py-1 rounded-full font-bold ${med.color}`}>
+                              {language === 'bn' ? translateToBengaliText(med.dosage) : med.dosage}
+                            </span>
+                          </div>
+                          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-2 flex-wrap">
+                            <Clock className="w-4 h-4 text-teal-600 shrink-0" />
+                            <span>
+                              {language === 'bn' ? translateToBengaliText(med.timeSlot) : med.timeSlot} • {language === 'bn' ? translateToBengaliText(med.time) : med.time}
+                            </span>
+                            {med.takenAt && (
+                              <span className="text-teal-600 font-semibold">
+                                • {language === 'bn' ? `খাওয়া হয়েছে ${translateToBengaliText(med.takenAt)}-এ` : `Taken at ${med.takenAt}`}
+                              </span>
+                            )}
+                          </p>
+                          {med.instructions && (
+                            <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 italic">
+                              {language === 'bn' ? translateToBengaliText(med.instructions) : med.instructions}
+                            </p>
+                          )}
                         </div>
-                        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-2">
-                          <Clock className="w-4 h-4 text-teal-600" />
-                          <span>{med.timeSlot} • {med.time}</span>
-                          {med.takenAt && <span className="text-teal-600 font-semibold">• Taken at {med.takenAt}</span>}
-                        </p>
-                        <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 italic">
-                          {med.instructions}
-                        </p>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-teal-50 dark:bg-teal-900/40 text-teal-600 shrink-0 flex items-center gap-1 font-bold text-xs" title={language === 'bn' ? 'শুনতে চাপ দিন' : 'Tap to listen'}>
+                        <Volume2 className="w-5 h-5 text-teal-600" />
                       </div>
                     </div>
-                    <button
-                      onClick={() => {
-                        const phrase = language === 'bn' 
-                          ? getBengaliMedicineSpeech(med)
-                          : `${med.name}, dosage ${med.dosage}, scheduled for ${med.timeSlot} at ${med.time}. ${med.instructions || ''}`;
-                        speakText(phrase);
-                      }}
-                      title={language === 'bn' ? 'বাংলায় কথা শুনুন' : 'Listen aloud'}
-                      className="p-3 rounded-xl bg-slate-100 hover:bg-teal-100 text-slate-600 hover:text-teal-700 dark:bg-slate-700 dark:text-slate-300 transition-colors cursor-pointer flex items-center gap-1.5"
-                    >
-                      <Volume2 className="w-6 h-6 text-teal-600 animate-pulse" />
-                      <span className="text-xs font-black hidden sm:inline">{language === 'bn' ? 'শুনুন' : 'Listen'}</span>
-                    </button>
-                  </div>
-                ))
+                  );
+                })
             )}
           </div>
         </div>
@@ -827,21 +797,26 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
                   <span className={`inline-block px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider ${
                     isVoiceSearchingContact
                       ? 'bg-red-500 text-white animate-pulse shadow-md'
-                      : 'bg-blue-100 text-blue-900 dark:bg-blue-900/60 dark:text-blue-200'
+                      : 'bg-emerald-600 text-white shadow-sm'
                   }`}>
                     {isVoiceSearchingContact
-                      ? (language === 'bn' ? '🔴 ভয়েস চালু (ON) - কথা বলুন' : '🔴 VOICE ON - Speaking')
-                      : (language === 'bn' ? '⚪ ভয়েস বন্ধ (OFF) - চাপুন' : '⚪ VOICE OFF - Tap to Start')}
+                      ? (language === 'bn' ? '🔴 1-TAP OFF (বন্ধ করতে চাপুন)' : '🔴 VOICE ON — TAP TO STOP')
+                      : (language === 'bn' ? '🟢 1-TAP ON (কথা বলতে ১-বার চাপুন)' : '🟢 VOICE OFF — TAP TO START')}
                   </span>
                   
                   <h4 className="text-base sm:text-lg font-black text-slate-800 dark:text-white pt-1">
                     {isVoiceSearchingContact
-                      ? (language === 'bn' ? 'শুনছি... বন্ধ করতে আবার বড় মাইকে চাপুন' : 'Listening... Tap big mic to turn OFF')
-                      : (language === 'bn' ? 'কথা বলতে বড় মাইকে চাপ দিন' : 'Tap the Big Mic to Speak Name')}
+                      ? (language === 'bn' ? 'শুনছি... বন্ধ করতে আবার ১-বার চাপুন' : 'Listening... Tap mic once to turn OFF')
+                      : (language === 'bn' ? 'কথা বলতে বড় মাইকে ১-বার চাপ দিন' : 'Tap the Big Mic once to Speak')}
                   </h4>
+                  <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                    {language === 'bn' 
+                      ? '⚡ ধরে রাখার প্রয়োজন নেই • ১-টেপে কথা বলুন ও বন্ধ করুন'
+                      : '⚡ Advanced 1-Tap Toggle — No Press & Hold Needed'}
+                  </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     {language === 'bn' 
-                      ? 'উদাহরণ: "ডাক্তার", "ছেলে", "মেয়ে", "নম্বর কত", "প্যারাসিটামল"'
+                      ? 'উদাহরণ: "ডাক্তার", "ছেলে", "মেয়ে", "নম্বর কত"'
                       : 'Say "Doctor", "Son", "Daughter" or contact name'}
                   </p>
                 </div>

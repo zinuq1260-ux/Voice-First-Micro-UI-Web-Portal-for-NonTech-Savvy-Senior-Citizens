@@ -241,16 +241,17 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
       setLiveStreaming(true);
 
     } catch (err: any) {
-      console.error("Failed to start Live API session:", err);
       const errName = err?.name || '';
       const errMsg = err?.message || String(err);
       const fullErr = (errName + ' ' + errMsg).toLowerCase();
 
       if (errName === 'NotAllowedError' || fullErr.includes('permission') || fullErr.includes('denied') || fullErr.includes('notallowed')) {
+        console.warn("Microphone permission was denied or is not available:", err);
         setLiveError(language === 'bn' 
           ? 'মাইক্রোফোনের অনুমতি বাতিল করা হয়েছে (Permission Denied)। অনুগ্রহ করে ব্রাউজারের লক (🔒) আইকনে ক্লিক করে মাইক্রোফোনের অনুমতি দিন।' 
           : "Microphone permission was denied. Please allow microphone access in your browser settings (click lock icon 🔒 in address bar).");
       } else {
+        console.error("Failed to start Live API session:", err);
         setLiveError(errMsg || "Microphone access or Live API connection failed.");
       }
     }
@@ -596,8 +597,8 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4 sm:p-6">
-      <div className="bg-white/95 dark:bg-slate-900/95 w-full max-w-4xl rounded-[32px] shadow-[0_0_80px_-20px_rgba(20,184,166,0.3)] border border-white/20 dark:border-slate-700/50 flex flex-col h-[85vh] overflow-hidden animate-in fade-in zoom-in-95 duration-300">
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 md:p-6">
+      <div className="bg-white/95 dark:bg-slate-900/95 w-full max-w-4xl rounded-[24px] sm:rounded-[32px] shadow-[0_0_80px_-20px_rgba(20,184,166,0.3)] border border-white/20 dark:border-slate-700/50 flex flex-col h-[92vh] sm:h-[85vh] max-h-[780px] overflow-hidden animate-in fade-in zoom-in-95 duration-300">
         
         {/* Modal Header */}
         <div className="px-6 py-5 border-b border-slate-200/50 dark:border-slate-800/80 bg-white/50 dark:bg-slate-900/50 flex items-center justify-between z-10 relative">
@@ -614,8 +615,9 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
                   <Zap className="w-3 h-3" /> Live API
                 </span>
               </div>
-              <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Model: <span className="font-mono font-bold text-teal-600 dark:text-teal-400">gemini-3.1-flash-live-preview</span>
+              <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-semibold flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span>{language === 'bn' ? 'কেয়ারভয়েস সুপার-এআই লাইভ অ্যাসিস্ট্যান্ট' : 'CareVoice Super-AI Live Assistant'}</span>
               </p>
             </div>
           </div>
@@ -715,8 +717,8 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
                 <span className={`w-2 h-2 sm:w-3 sm:h-3 rounded-full ${liveConnected ? 'bg-emerald-400 animate-ping' : 'bg-amber-400'}`} />
                 <span className="font-bold text-slate-200 text-center sm:text-left">
                   {liveConnected 
-                    ? (language === 'bn' ? 'gemini-3.1-flash-live-preview সংযুক্ত' : 'Connected to Live API') 
-                    : (language === 'bn' ? 'সংযুক্ত হচ্ছে...' : 'Connecting to Live API...')}
+                    ? (language === 'bn' ? 'সুপার-এআই সেবক সংযুক্ত' : 'CareVoice Super-AI Connected') 
+                    : (language === 'bn' ? 'সংযুক্ত হচ্ছে...' : 'Connecting to Super-AI...')}
                 </span>
               </div>
               <div className="flex items-center gap-1.5 sm:gap-2 text-teal-300 font-bold w-full sm:w-auto justify-center sm:justify-end">
@@ -749,8 +751,8 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
             )}
 
             {/* Central Animated Orb Visualizer */}
-            <div className="my-auto flex flex-col items-center justify-center text-center relative z-10">
-              <div className="relative flex items-center justify-center w-64 h-64 sm:w-80 sm:h-80">
+            <div className="my-auto py-2 flex flex-col items-center justify-center text-center relative z-10">
+              <div className="relative flex items-center justify-center w-44 h-44 sm:w-56 sm:h-56">
                 {/* Advanced Glowing Orbs */}
                 <div className={`absolute inset-0 rounded-full bg-teal-500/10 blur-xl transition-opacity duration-1000 ${liveSpeaking ? 'opacity-100 scale-150' : liveStreaming ? 'opacity-50 scale-110' : 'opacity-0 scale-90'}`} />
                 <div className={`absolute inset-4 rounded-full bg-emerald-500/20 blur-lg transition-transform duration-700 ${liveSpeaking ? 'scale-125' : liveStreaming ? 'scale-110 animate-pulse' : 'scale-90'}`} />
@@ -765,7 +767,7 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
                       startLiveSession();
                     }
                   }}
-                  className={`relative w-40 h-40 sm:w-48 sm:h-48 rounded-full flex flex-col items-center justify-center shadow-2xl transition-all duration-500 cursor-pointer overflow-hidden group ${
+                  className={`relative w-32 h-32 sm:w-40 sm:h-40 rounded-full flex flex-col items-center justify-center shadow-2xl transition-all duration-500 cursor-pointer overflow-hidden group ${
                     liveSpeaking 
                       ? 'bg-slate-900 scale-105 shadow-[0_0_50px_rgba(20,184,166,0.5)]' 
                       : liveStreaming 
@@ -785,21 +787,21 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
                     liveSpeaking ? 'border-teal-400' : liveStreaming ? 'border-emerald-500/50' : 'border-slate-700'
                   }`} />
 
-                  <Mic className={`relative z-10 w-12 h-12 sm:w-16 sm:h-16 transition-colors duration-500 ${
+                  <Mic className={`relative z-10 w-10 h-10 sm:w-12 sm:h-12 transition-colors duration-500 ${
                     liveSpeaking ? 'text-teal-300' : liveStreaming ? 'text-emerald-400' : 'text-slate-400'
                   }`} />
-                  <span className={`relative z-10 text-[10px] font-bold uppercase tracking-widest mt-3 transition-colors duration-500 ${
-                    liveSpeaking ? 'text-teal-200' : liveStreaming ? 'text-emerald-300' : 'text-slate-500'
+                  <span className={`relative z-10 text-[10px] font-bold uppercase tracking-widest mt-2 transition-colors duration-500 ${
+                    liveSpeaking ? 'text-teal-200' : liveStreaming ? 'text-emerald-300' : 'text-slate-400'
                   }`}>
                     {liveStreaming 
-                      ? (language === 'bn' ? 'শুনছি...' : 'LISTENING') 
-                      : (language === 'bn' ? 'বলুন' : 'TAP TO SPEAK')}
+                      ? (language === 'bn' ? '১-টেপ বন্ধ' : '1-TAP OFF') 
+                      : (language === 'bn' ? '১-টেপ চালু' : '1-TAP ON')}
                   </span>
                 </button>
               </div>
 
-              <div className="mt-8 space-y-2 relative z-10">
-                <h4 className={`text-xl sm:text-2xl font-bold tracking-tight transition-colors duration-500 ${
+              <div className="mt-4 space-y-1 relative z-10">
+                <h4 className={`text-lg sm:text-xl font-bold tracking-tight transition-colors duration-500 ${
                   liveSpeaking ? 'text-teal-300' : liveStreaming ? 'text-white' : 'text-slate-400'
                 }`}>
                   {liveSpeaking 
@@ -808,10 +810,10 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
                       ? (language === 'bn' ? 'আপনার কথা শুনছি...' : 'I am listening to you...') 
                       : (language === 'bn' ? 'লাইভ সেশন শুরু করুন' : 'Start Live Session')}
                 </h4>
-                <p className="text-sm text-slate-500 max-w-sm mx-auto">
+                <p className="text-sm text-slate-400 max-w-sm mx-auto font-medium">
                   {language === 'bn' 
-                    ? 'গুগল জেমিনাই এর সাথে রিয়েল-টাইমে স্বাভাবিকভাবে কথা বলুন।' 
-                    : 'Converse naturally in real-time with Google Gemini.'}
+                    ? 'আপনার এআই সেবকের সাথে রিয়েল-টাইমে স্বাভাবিকভাবে কথা বলুন।' 
+                    : 'Converse naturally in real-time with your AI Care Companion.'}
                 </p>
               </div>
             </div>
@@ -965,35 +967,37 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
           </>
         )}
 
-        {/* Input & Giant Microphone Bar */}
-        <div className="p-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center gap-4">
-          <button
-            onClick={activeTab === 'chat' ? startListening : startLiveSession}
-            className={`w-14 h-14 rounded-2xl flex items-center justify-center text-white shadow-lg transition-transform active:scale-95 cursor-pointer ${
-              isListening || liveStreaming ? 'bg-red-600 animate-pulse' : 'bg-teal-600 hover:bg-teal-700'
-            }`}
-            title="Tap to speak"
-          >
-            <Mic className="w-7 h-7" />
-          </button>
+        {/* Input & Giant Microphone Bar (Only shown for Text Chat, hidden in Live Voice mode to maximize screen space) */}
+        {activeTab === 'chat' && (
+          <div className="p-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center gap-4 shrink-0">
+            <button
+              onClick={startListening}
+              className={`w-14 h-14 rounded-2xl flex items-center justify-center text-white shadow-lg transition-transform active:scale-95 cursor-pointer ${
+                isListening ? 'bg-red-600 animate-pulse' : 'bg-teal-600 hover:bg-teal-700'
+              }`}
+              title="Tap to speak"
+            >
+              <Mic className="w-7 h-7" />
+            </button>
 
-          <input
-            type="text"
-            placeholder={language === 'bn' ? 'এখানে টাইপ করুন অথবা মাইক্রোফোনে বলুন...' : 'Type your message or speak naturally...'}
-            value={inputText}
-            onChange={e => setInputText(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && handleSendMessage()}
-            className="flex-1 px-5 py-4 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white text-lg focus:outline-none focus:border-teal-500"
-          />
+            <input
+              type="text"
+              placeholder={language === 'bn' ? 'এখানে টাইপ করুন...' : 'Type your message...'}
+              value={inputText}
+              onChange={e => setInputText(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && handleSendMessage()}
+              className="flex-1 px-5 py-4 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white text-lg focus:outline-none focus:border-teal-500"
+            />
 
-          <button
-            onClick={() => handleSendMessage()}
-            className="px-6 py-4 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-lg shadow-lg flex items-center gap-2 cursor-pointer"
-          >
-            <Send className="w-6 h-6" />
-            <span className="hidden sm:inline">Send</span>
-          </button>
-        </div>
+            <button
+              onClick={() => handleSendMessage()}
+              className="px-6 py-4 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-lg shadow-lg flex items-center gap-2 cursor-pointer"
+            >
+              <Send className="w-6 h-6" />
+              <span className="hidden sm:inline">Send</span>
+            </button>
+          </div>
+        )}
 
       </div>
     </div>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ShieldAlert, Volume2, BellRing, CheckCircle2, Clock, X, VolumeX, Sparkles, AlertTriangle } from 'lucide-react';
 import { Medicine, Language, VoiceGender } from '../types';
+import { translateToBengaliText } from '../utils/bengaliTranslator';
 
 interface MedicineAlarmAlertProps {
   medicines: Medicine[];
@@ -100,99 +101,53 @@ export const MedicineAlarmAlert: React.FC<MedicineAlarmAlertProps> = ({
   };
 
   const speakEmergencyNotice = (med: Medicine, isInterval: boolean = false) => {
+    const nameBn = translateToBengaliText(med.name);
+    const dosageBn = translateToBengaliText(med.dosage);
+    const instBn = translateToBengaliText(med.instructions || '');
+
+    let speechText = '';
+    if (language === 'bn') {
+      speechText = `জরুরী অ্যালার্ম! আপনার ${nameBn} ওষুধ খাওয়ার সময় হয়েছে। পরিমাণ ${dosageBn}। ${instBn ? 'নির্দেশনা: ' + instBn + '। ' : ''}অনুগ্রহ করে এখনই ওষুধ সেবন করুন।`;
+    } else {
+      speechText = `Emergency Medicine Alarm! It is time to take your medicine ${med.name}! Dosage: ${med.dosage}. ${med.instructions ? 'Instructions: ' + med.instructions + '. ' : ''}Please take it now.`;
+    }
+
+    // Try Web Speech API first if browser supports native Bengali voice
+    let spokeViaBrowser = false;
     if ('speechSynthesis' in window) {
-      if (!isInterval) {
-        window.speechSynthesis.cancel();
-      } else if (window.speechSynthesis.speaking) {
-        return; // Don't interrupt if already speaking
-      }
-
-      let text = '';
-      if (language === 'bn') {
-        const engToBnDigits: { [key: string]: string } = {
-          '0': '০', '1': '১', '2': '২', '3': '৩', '4': '৪',
-          '5': '৫', '6': '৬', '7': '৭', '8': '৮', '9': '৯'
-        };
-
-        const translateToBn = (t: string) => {
-          if (!t) return '';
-          let bn = t.toLowerCase();
-          // med names
-          bn = bn.replace(/napa/g, 'নাপা');
-          bn = bn.replace(/extra/g, 'এক্সট্রা');
-          bn = bn.replace(/plus/g, 'প্লাস');
-          bn = bn.replace(/max/g, 'ম্যাক্স');
-          bn = bn.replace(/seclo/g, 'সেকলো');
-          bn = bn.replace(/monas/g, 'মোনাস');
-          bn = bn.replace(/sergel/g, 'সারজেল');
-          bn = bn.replace(/ecorex/g, 'ইকোরেক্স');
-          bn = bn.replace(/azithromycin/g, 'অ্যাজিথ্রোমাইসিন');
-          bn = bn.replace(/paracetamol/g, 'প্যারাসিটামল');
-          
-          bn = bn.replace(/take with water/g, 'পানির সাথে খাবেন');
-          bn = bn.replace(/after meal/g, 'খাবার পর');
-          bn = bn.replace(/before meal/g, 'খাবার আগে');
-          bn = bn.replace(/after dinner/g, 'রাতের খাবারের পর');
-          bn = bn.replace(/before dinner/g, 'রাতের খাবারের আগে');
-          bn = bn.replace(/after lunch/g, 'দুপুরের খাবারের পর');
-          bn = bn.replace(/before lunch/g, 'দুপুরের খাবারের আগে');
-          bn = bn.replace(/after breakfast/g, 'সকালের নাস্তার পর');
-          bn = bn.replace(/before breakfast/g, 'সকালের নাস্তার আগে');
-          bn = bn.replace(/tablet/g, 'ট্যাবলেট');
-          bn = bn.replace(/capsule/g, 'ক্যাপসুল');
-          bn = bn.replace(/spoon/g, 'চামচ');
-          bn = bn.replace(/pill/g, 'পিল');
-          bn = bn.replace(/syrup/g, 'সিরাপ');
-          bn = bn.replace(/mg/g, 'মিলিগ্রাম');
-          bn = bn.replace(/ml/g, 'মিলিলিটার');
-          bn = bn.replace(/am/g, 'এএম');
-          bn = bn.replace(/pm/g, 'পিএম');
-          bn = bn.replace(/[0-9]/g, char => engToBnDigits[char] || char);
-          return bn;
-        };
-
-        const nameBn = translateToBn(med.name);
-        const dosageBn = translateToBn(med.dosage);
-        const instBn = translateToBn(med.instructions || '');
-
-        text = `জরুরী অ্যালার্ম! আপনার ${nameBn} ওষুধ খাওয়ার সময় হয়েছে! পরিমাণ ${dosageBn}। `;
-        if (instBn) {
-          text += `নির্দেশনা: ${instBn}। `;
+      try {
+        if (!isInterval) {
+          window.speechSynthesis.cancel();
+        } else if (window.speechSynthesis.speaking) {
+          return;
         }
-        text += `অনুগ্রহ করে এখনই ওষুধ সেবন করুন।`;
-      } else {
-        text = `Emergency Medicine Alarm! It is time to take your medicine ${med.name}! Dosage: ${med.dosage}. `;
-        if (med.instructions) {
-          text += `Instructions: ${med.instructions}. `;
+
+        const voices = window.speechSynthesis.getVoices();
+        const bnVoice = voices.find(v => v.lang.toLowerCase().startsWith('bn') || v.name.toLowerCase().includes('bangla') || v.name.toLowerCase().includes('bengali'));
+
+        if (bnVoice) {
+          const utterance = new SpeechSynthesisUtterance(speechText);
+          utterance.voice = bnVoice;
+          utterance.lang = bnVoice.lang;
+          utterance.rate = speechRate;
+          utterance.pitch = voiceGender === 'female' ? 1.15 : 0.85;
+          window.speechSynthesis.speak(utterance);
+          spokeViaBrowser = true;
         }
-        text += `Please take it now.`;
+      } catch (e) {
+        console.warn("Browser SpeechSynthesis failed, using server fallback:", e);
       }
+    }
 
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = language === 'bn' ? 'bn-BD' : 'en-US';
-      utterance.pitch = voiceGender === 'female' ? 1.15 : 0.85;
-      utterance.rate = speechRate;
-      utterance.volume = Math.min(voiceVolume, 1.0);
-
-      const voices = window.speechSynthesis.getVoices();
-      const langPrefix = language === 'bn' ? 'bn' : 'en';
-      const langVoices = voices.filter(v => 
-        v.lang.toLowerCase().startsWith(langPrefix) || 
-        (language === 'bn' && (v.name.toLowerCase().includes('bangla') || v.name.toLowerCase().includes('bengali') || v.lang.toLowerCase().includes('bn')))
-      );
-
-      if (language === 'bn') {
-        const bdVoice = langVoices.find(v => v.lang.includes('bn') || v.name.toLowerCase().includes('bangla') || v.name.toLowerCase().includes('bengali')) || voices.find(v => v.lang.includes('bn'));
-        if (bdVoice) utterance.voice = bdVoice;
-      } else {
-        if (langVoices[0]) utterance.voice = langVoices[0];
+    // High quality audio fallback if browser does not have Bengali voice installed
+    if (!spokeViaBrowser) {
+      try {
+        const audio = new Audio(`/api/tts?text=${encodeURIComponent(speechText)}&lang=bn`);
+        audio.playbackRate = speechRate;
+        audio.play().catch(err => console.error("Alarm audio play error:", err));
+      } catch (e) {
+        console.error("Alarm fallback TTS error:", e);
       }
-
-      if (window.speechSynthesis.paused) {
-        window.speechSynthesis.resume();
-      }
-
-      window.speechSynthesis.speak(utterance);
     }
   };
 
@@ -385,17 +340,17 @@ export const MedicineAlarmAlert: React.FC<MedicineAlarmAlertProps> = ({
           </div>
 
           <p className="text-2xl font-black text-amber-300">
-            💊 {dueMedicine.name}
+            💊 {language === 'bn' ? translateToBengaliText(dueMedicine.name) : dueMedicine.name}
           </p>
 
           <p className="text-sm font-medium text-slate-300">
-            <span className="font-bold text-teal-300">{language === 'bn' ? 'মাত্রা (Dosage): ' : 'Dosage: '}</span>
-            {dueMedicine.dosage}
+            <span className="font-bold text-teal-300">{language === 'bn' ? 'মাত্রা: ' : 'Dosage: '}</span>
+            {language === 'bn' ? translateToBengaliText(dueMedicine.dosage) : dueMedicine.dosage}
           </p>
 
           {dueMedicine.instructions && (
             <p className="text-xs text-slate-400 italic bg-slate-950 p-2.5 rounded-xl border border-slate-700">
-              💡 {dueMedicine.instructions}
+              💡 {language === 'bn' ? translateToBengaliText(dueMedicine.instructions) : dueMedicine.instructions}
             </p>
           )}
         </div>

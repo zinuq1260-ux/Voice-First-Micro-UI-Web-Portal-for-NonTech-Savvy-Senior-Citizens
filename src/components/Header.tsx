@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Heart, Shield, Users, Mic, Settings, Globe, Sparkles, LogIn, LogOut, Menu, X, ChevronRight, User as UserIcon, Sliders, Type, Volume2, UserCheck, Clock } from 'lucide-react';
-import { Language, User, UserRole, VoiceGender } from '../types';
+import { Heart, Shield, Users, Mic, Settings, Globe, Sparkles, LogIn, LogOut, Menu, X, ChevronRight, User as UserIcon, Sliders, Type, Volume2, UserCheck, Clock, Droplets, Camera } from 'lucide-react';
+import { Language, User, UserRole, VoiceGender, UserProfile } from '../types';
+import { userStorage } from '../services/api';
 
 interface HeaderProps {
   role: UserRole;
@@ -21,6 +22,7 @@ interface HeaderProps {
   onOpenVoice: () => void;
   onOpenMemory: () => void;
   onOpenSettings: () => void;
+  onOpenProfile: () => void;
   hasActiveEmergency?: boolean;
 }
 
@@ -43,10 +45,26 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenVoice,
   onOpenMemory,
   onOpenSettings,
+  onOpenProfile,
   hasActiveEmergency
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(() => {
+    return userStorage.getItem<UserProfile>(user ? user.id : null, 'user_profile_data', null);
+  });
+
+  useEffect(() => {
+    const syncProfile = () => {
+      const saved = userStorage.getItem<UserProfile>(user ? user.id : null, 'user_profile_data', null);
+      setUserProfile(saved);
+    };
+    syncProfile();
+
+    window.addEventListener('user_profile_updated', syncProfile);
+    return () => window.removeEventListener('user_profile_updated', syncProfile);
+  }, [user]);
 
   const isSenior = role === 'senior';
   const themeBg = isSenior ? 'bg-emerald-600 hover:bg-emerald-700 border-emerald-500' : 'bg-indigo-600 hover:bg-indigo-700 border-indigo-500';
@@ -154,17 +172,36 @@ export const Header: React.FC<HeaderProps> = ({
                 <div className="fixed top-14 left-2 sm:left-4 z-50 w-[calc(100vw-1rem)] sm:w-96 max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200 max-h-[85vh] flex flex-col">
                   
                   {/* Menu Header / Account Info */}
-                  <div className="p-5 bg-slate-50 dark:bg-slate-950 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
+                  <div 
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      onOpenProfile();
+                    }}
+                    className="p-4 bg-gradient-to-r from-emerald-900 via-teal-950 to-slate-900 text-white border-b border-slate-800 flex items-center justify-between shrink-0 cursor-pointer hover:bg-slate-900 transition-colors group"
+                    title={language === 'bn' ? 'প্রোফাইল দেখুন ও পরিবর্তন করুন' : 'View & Edit Profile'}
+                  >
                     <div className="flex items-center gap-3">
-                      <div className={`w-10 h-10 rounded-full flex items-center justify-center font-black text-sm border ${themeAvatarBg}`}>
-                        {user ? user.name.charAt(0).toUpperCase() : <UserIcon className={`w-5 h-5 ${themeIconColor}`} />}
+                      <div className="w-11 h-11 rounded-full ring-2 ring-emerald-400/80 overflow-hidden bg-emerald-950 flex items-center justify-center shrink-0 shadow-md">
+                        {userProfile?.avatarUrl ? (
+                          <img src={userProfile.avatarUrl} alt="User Avatar" className="w-full h-full object-cover" />
+                        ) : (
+                          <span className="font-black text-base text-emerald-200">
+                            {(userProfile?.name || user?.name || 'U').charAt(0).toUpperCase()}
+                          </span>
+                        )}
                       </div>
                       <div>
-                        <h4 className="text-sm font-extrabold text-slate-800 dark:text-white line-clamp-1">
-                          {user ? user.name : (language === 'bn' ? 'মেহমান ব্যবহারকারী' : 'Guest Senior')}
+                        <h4 className="text-sm font-black text-white line-clamp-1 group-hover:text-emerald-300 transition-colors">
+                          {userProfile?.name || user?.name || (language === 'bn' ? 'আমার মেডিকেল প্রোফাইল' : 'My Medical Profile')}
                         </h4>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                          {user ? user.email : (language === 'bn' ? 'স্বাস্থ্য সহায়িকা নেভিগেশন' : 'Elder Care Navigation')}
+                        <p className="text-[11px] text-emerald-300 font-bold flex items-center gap-1.5">
+                          <span className="px-1.5 py-0.2 rounded bg-red-600/80 text-white font-extrabold text-[10px]">
+                            {userProfile?.bloodGroup || 'O+'}
+                          </span>
+                          <span>•</span>
+                          <span className="underline hover:text-white transition-colors">
+                            {language === 'bn' ? 'প্রোফাইল সম্পাদন' : 'Edit Profile'}
+                          </span>
                         </p>
                       </div>
                     </div>
@@ -172,11 +209,12 @@ export const Header: React.FC<HeaderProps> = ({
                     {/* Logout or Login Button inside Menu Bar Header */}
                     {user ? (
                       <button
-                        onClick={() => {
+                        onClick={(e) => {
+                          e.stopPropagation();
                           setIsMenuOpen(false);
                           onLogout();
                         }}
-                        className="px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 text-xs font-black shadow-xs flex items-center gap-1 transition-transform active:scale-95 cursor-pointer border border-red-200/50 dark:border-red-900/50"
+                        className="px-2.5 py-1.5 rounded-xl bg-red-500/20 hover:bg-red-500/30 text-red-200 text-xs font-black shadow-xs flex items-center gap-1 transition-transform active:scale-95 cursor-pointer border border-red-400/30"
                         title={language === 'bn' ? 'লগআউট করুন' : 'Log Out'}
                       >
                         <LogOut className="w-3.5 h-3.5" />
@@ -184,11 +222,12 @@ export const Header: React.FC<HeaderProps> = ({
                       </button>
                     ) : (
                       <button
-                        onClick={() => {
+                        onClick={(e) => {
+                          e.stopPropagation();
                           setIsMenuOpen(false);
                           onOpenAuth();
                         }}
-                        className={`px-3 py-1.5 rounded-xl text-white text-xs font-black shadow flex items-center gap-1 transition-transform active:scale-95 cursor-pointer border ${themeBg}`}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow flex items-center gap-1 transition-transform active:scale-95 cursor-pointer border border-emerald-400/40"
                       >
                         <LogIn className="w-3.5 h-3.5 text-teal-100" />
                         <span>{language === 'bn' ? 'লগইন' : 'Login'}</span>
@@ -378,14 +417,22 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
-          {/* Compact Heart App Icon (No long text to avoid overflow) */}
-          <div 
-            onClick={() => setRole('senior')}
-            className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr ${themeLogoBg} flex items-center justify-center text-white shadow-sm cursor-pointer hover:scale-105 transition-transform shrink-0`}
-            title={language === 'bn' ? 'হোম ড্যাশবোর্ড' : 'Home Dashboard'}
+          {/* User Profile Avatar Ring Button (No "Profile" text, picture only) */}
+          <button
+            onClick={onOpenProfile}
+            className="w-10 h-10 sm:w-10 sm:h-10 rounded-full ring-2 ring-emerald-500 hover:ring-emerald-400 p-0.5 overflow-hidden transition-transform active:scale-95 shadow-md flex items-center justify-center bg-teal-800 shrink-0 cursor-pointer"
+            title={language === 'bn' ? 'আমার মেডিকেল প্রোফাইল' : 'My Medical Profile'}
           >
-            <Heart className="w-4.5 h-4.5 sm:w-5 sm:h-5 text-white animate-pulse" />
-          </div>
+            {userProfile?.avatarUrl ? (
+              <img src={userProfile.avatarUrl} alt="User Avatar" className="w-full h-full rounded-full object-cover" />
+            ) : user?.name || userProfile?.name ? (
+              <div className="w-full h-full rounded-full bg-gradient-to-tr from-emerald-600 to-teal-600 text-white font-black flex items-center justify-center text-xs sm:text-sm">
+                {(userProfile?.name || user?.name || 'U').charAt(0).toUpperCase()}
+              </div>
+            ) : (
+              <UserIcon className="w-5 h-5 text-white" />
+            )}
+          </button>
 
         </div>
 

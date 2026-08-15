@@ -9,7 +9,7 @@ import fs from "fs";
 dotenv.config();
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT ? parseInt(process.env.PORT) : 3000;
 
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
@@ -108,13 +108,13 @@ moodTrends: [], voiceMessages: [],
 
 // Global auth middleware for isolated data access
 app.use('/api', (req, res, next) => {
-  // Skip auth checks for auth endpoints
-  if (req.path.startsWith('/auth') || req.path === '/health') {
+  // Skip auth checks for auth & tts endpoints
+  if (req.path.startsWith('/auth') || req.path === '/health' || req.path === '/tts') {
     return next();
   }
   
   const authHeader = req.headers.authorization;
-  let token = null;
+  let token: string | null = null;
   if (authHeader && authHeader.startsWith('Bearer ')) {
     token = authHeader.substring(7);
   } else if (req.headers['x-user-id']) {
@@ -123,17 +123,17 @@ app.use('/api', (req, res, next) => {
     token = req.query.userId as string;
   }
 
-  if (!token || token === 'default-guest-user' || token === 'null') {
-    return res.status(401).json({ error: "Unauthorized" });
-  }
+  let user = (token && token !== 'null' && token !== 'undefined' && token !== 'default-guest-user') 
+    ? users.find(u => u.id === token) 
+    : null;
 
-  const user = users.find(u => u.id === token);
-  if (!user) {
-    return res.status(401).json({ error: "Unauthorized" });
+  if (user) {
+    // Resolve store access: family members access their linked senior's store
+    (req as any).storeId = (user.role === 'family' && user.linkedSeniorId) ? user.linkedSeniorId : user.id;
+  } else {
+    // Fallback to default guest store so guest users can send/receive voice messages and app features work
+    (req as any).storeId = 'default-guest-user';
   }
-
-  // Resolve store access: family members access their linked senior's store
-  (req as any).storeId = (user.role === 'family' && user.linkedSeniorId) ? user.linkedSeniorId : user.id;
   next();
 });
 
@@ -145,6 +145,41 @@ function getUserId(req: express.Request): string {
   // Fallback (shouldn't happen for protected routes)
   return 'default-guest-user';
 }
+
+// TTS Audio API Proxy endpoint for high quality Bengali audio
+app.get("/api/tts", async (req, res) => {
+  try {
+    const text = req.query.text as string;
+    const lang = (req.query.lang as string) || "bn";
+    if (!text) {
+      return res.status(400).send("Text parameter is required");
+    }
+
+    // Google Translate TTS endpoint for clear natural Bengali speech
+    const url = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(text.substring(0, 200))}&tl=${lang}&client=tw-ob`;
+    const response = await fetch(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+      }
+    });
+
+    if (!response.ok) {
+      return res.status(500).send("Failed to fetch audio from speech engine");
+    }
+
+    const arrayBuffer = await response.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+
+    res.set({
+      "Content-Type": "audio/mpeg",
+      "Cache-Control": "public, max-age=86400"
+    });
+    res.send(buffer);
+  } catch (error) {
+    console.error("TTS Proxy Error:", error);
+    res.status(500).send("Error generating TTS audio");
+  }
+});
 
 // AUTH API ENDPOINTS
 app.post("/api/auth/register", (req, res) => {
@@ -302,7 +337,7 @@ app.get("/api/voice-messages/summary", async (req, res) => {
     parts.push({ text: "Provide a concise summary of the key points discussed in these messages." });
     
     const response = await ai.models.generateContent({
-      model: "gemini-3.1-pro-preview",
+      model: "gemini-3.5-flash",
       contents: parts
     });
     
