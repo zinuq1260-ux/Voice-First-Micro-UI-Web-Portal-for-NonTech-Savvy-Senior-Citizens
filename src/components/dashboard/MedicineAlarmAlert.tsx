@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ShieldAlert, Volume2, BellRing, CheckCircle2, Clock, X, VolumeX, Sparkles, AlertTriangle } from 'lucide-react';
-import { Medicine, Language, VoiceGender } from '../types';
-import { translateToBengaliText } from '../utils/bengaliTranslator';
+import { Medicine, Language, VoiceGender } from '../../types';
+import { translateToBengaliText } from '../../utils/bengaliTranslator';
 
 interface MedicineAlarmAlertProps {
   medicines: Medicine[];

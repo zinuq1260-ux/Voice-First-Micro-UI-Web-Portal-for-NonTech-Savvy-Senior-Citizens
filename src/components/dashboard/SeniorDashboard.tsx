@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { Mic, Phone, Pill, Clock, ShieldAlert, CheckCircle2, Circle, Droplets, Volume2, Calendar, HeartPulse, UserCheck, Sparkles, AlertCircle, BellRing, Globe, Search, X, PhoneCall, MessageCircle, Lock, Sliders, Zap } from 'lucide-react';
-import { Medicine, Reminder, Contact, Language, VoiceGender, User } from '../types';
-import { VoiceMessenger } from './VoiceMessenger';
-import { api } from '../services/api';
-import { translateToBengaliText } from '../utils/bengaliTranslator';
+import { Medicine, Reminder, Contact, Language, VoiceGender, User } from '../../types';
+import { VoiceMessenger } from '../ai/VoiceMessenger';
+import { api } from '../../services/api';
+import { translateToBengaliText } from '../../utils/bengaliTranslator';
 
 interface SeniorDashboardProps {
   user?: User | null;

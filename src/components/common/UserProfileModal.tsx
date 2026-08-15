@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, User as UserIcon, Phone, MapPin, Heart, Droplets, ShieldAlert, Stethoscope, Edit3, Save, Check, Camera, Building2, Calendar, FileText, Share2, Upload, Trash2 } from 'lucide-react';
-import { Language, UserProfile, User } from '../types';
-import { userStorage } from '../services/api';
+import { Language, UserProfile, User } from '../../types';
+import { userStorage } from '../../services/api';
 
 interface UserProfileModalProps {
   isOpen: boolean;

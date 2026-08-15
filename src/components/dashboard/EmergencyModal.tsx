@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ShieldAlert, Phone, X, AlertTriangle, MapPin, CheckCircle, Volume2, VolumeX, BellRing, Sparkles } from 'lucide-react';
-import { Contact, Language } from '../types';
+import { Contact, Language } from '../../types';
 
 interface EmergencyModalProps {
   isOpen: boolean;

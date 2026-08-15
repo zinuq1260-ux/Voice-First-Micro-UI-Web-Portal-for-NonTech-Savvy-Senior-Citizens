@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Mic, Square, Play, Check, CheckCheck, Clock, Send, Volume2, AlertCircle, RefreshCw, Sparkles, Trash2, Archive, ArchiveRestore } from 'lucide-react';
-import { VoiceMessage, Language } from '../types';
+import { VoiceMessage, Language } from '../../types';
 
 interface VoiceMessengerProps {
   role: 'senior' | 'family';

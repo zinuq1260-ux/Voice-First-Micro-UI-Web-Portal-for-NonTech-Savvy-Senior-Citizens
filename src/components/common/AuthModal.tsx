@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { LogIn, UserPlus, X, User as UserIcon, Mail, Lock, Sparkles, Heart } from 'lucide-react';
-import { Language, User, UserRole } from '../types';
+import { Language, User, UserRole } from '../../types';
 
 interface AuthModalProps {
   isOpen: boolean;

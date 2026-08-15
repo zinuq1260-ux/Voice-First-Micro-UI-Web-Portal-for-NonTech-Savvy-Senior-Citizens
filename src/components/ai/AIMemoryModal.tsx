@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Sparkles, X, Plus, Trash2, Brain, Shield } from 'lucide-react';
-import { AIMemory, Language } from '../types';
+import { AIMemory, Language } from '../../types';
 
 interface AIMemoryModalProps {
   isOpen: boolean;

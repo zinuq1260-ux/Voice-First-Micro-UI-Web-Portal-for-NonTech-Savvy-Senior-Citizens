@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Heart, Shield, Users, Mic, Settings, Globe, Sparkles, LogIn, LogOut, Menu, X, ChevronRight, User as UserIcon, Sliders, Type, Volume2, UserCheck, Clock, Droplets, Camera } from 'lucide-react';
-import { Language, User, UserRole, VoiceGender, UserProfile } from '../types';
-import { userStorage } from '../services/api';
+import { Language, User, UserRole, VoiceGender, UserProfile } from '../../types';
+import { userStorage } from '../../services/api';
 
 interface HeaderProps {
   role: UserRole;

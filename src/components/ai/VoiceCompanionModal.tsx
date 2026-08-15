@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Mic, MicOff, Volume2, Send, Sparkles, Heart, Bot, User, Radio, Activity, Zap, Phone, PhoneCall } from 'lucide-react';
-import { ChatMessage, Language, Contact, VoiceGender, Medicine, Reminder } from '../types';
+import { ChatMessage, Language, Contact, VoiceGender, Medicine, Reminder } from '../../types';
 
 interface VoiceCompanionModalProps {
   isOpen: boolean;

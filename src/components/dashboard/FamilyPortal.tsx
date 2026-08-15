@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { Users, Shield, Pill, Calendar, Phone, Plus, AlertTriangle, CheckCircle, Bell, FileText, Trash2, Edit3, Clock, HeartPulse, MapPin, Navigation, Locate, Lock, ShieldCheck, RefreshCw, ExternalLink, Compass, Volume2, VolumeX, Mic } from 'lucide-react';
-import { Medicine, Contact, Reminder, EmergencyLog, LocationRecord, Language } from '../types';
-import { VoiceMessenger } from './VoiceMessenger';
+import { Medicine, Contact, Reminder, EmergencyLog, LocationRecord, Language } from '../../types';
+import { VoiceMessenger } from '../ai/VoiceMessenger';
 
 interface FamilyPortalProps {
   language: Language;

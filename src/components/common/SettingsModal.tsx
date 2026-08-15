@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, Volume2, VolumeX, Type, Sun, Moon, Globe, Volume1, Sparkles, Check, Play, Shield, Sliders, UserCheck, User } from 'lucide-react';
-import { Language, VoiceGender } from '../types';
+import { Language, VoiceGender } from '../../types';
 
 interface SettingsModalProps {
   isOpen: boolean;
