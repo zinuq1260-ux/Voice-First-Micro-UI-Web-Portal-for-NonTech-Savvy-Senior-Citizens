@@ -1,8 +1,22 @@
 import React, { useState } from 'react';
-import { Mic, Phone, Pill, Clock, ShieldAlert, CheckCircle2, Circle, Droplets, Volume2, Calendar, HeartPulse, UserCheck, Sparkles, AlertCircle, BellRing, Globe, Search, X, PhoneCall, MessageCircle, Lock, Sliders, Zap } from 'lucide-react';
-import { Medicine, Reminder, Contact, Language, VoiceGender, User } from '../../types';
+import {
+  Mic,
+  MicOff,
+  Phone,
+  Pill,
+  Clock,
+  ShieldAlert,
+  CheckCircle2,
+  Circle,
+  Volume2,
+  Globe,
+  Search,
+  X,
+  MessageCircle,
+  ArrowRight
+} from 'lucide-react';
+import { Medicine, Reminder, Contact, Language, VoiceGender, User, VoiceMessage } from '../../types';
 import { VoiceMessenger } from '../ai/VoiceMessenger';
-import { api } from '../../services/api';
 import { translateToBengaliText } from '../../utils/bengaliTranslator';
 
 interface SeniorDashboardProps {
@@ -23,6 +37,13 @@ interface SeniorDashboardProps {
   onOpenSOS: () => void;
   onCallContact: (contact: Contact) => void;
   unreadVoiceCount?: number;
+  voiceMessages?: VoiceMessage[];
+  onSendVoiceMessage?: (audioData: string, sender: 'senior' | 'family') => Promise<void> | void;
+  onMarkVoiceRead?: (id: string) => Promise<void> | void;
+  onArchiveVoiceMessage?: (id: string, archive: boolean) => Promise<void> | void;
+  onDeleteVoiceMessage?: (id: string) => Promise<void> | void;
+  isAuthenticated?: boolean;
+  onRequireAuth?: () => void;
   onChangeVoiceGender?: (gender: VoiceGender) => void;
   onChangeTextSize?: (size: 'low' | 'normal' | 'large' | 'xlarge' | 'ultra') => void;
   onChangeVoiceVolume?: (vol: number) => void;
@@ -47,42 +68,43 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
   onOpenSOS,
   onCallContact,
   unreadVoiceCount = 0,
-  onChangeVoiceGender,
-  onChangeTextSize,
-  onChangeVoiceVolume,
-  onChangeSpeechRate
+  voiceMessages = [],
+  onSendVoiceMessage,
+  onMarkVoiceRead,
+  onArchiveVoiceMessage,
+  onDeleteVoiceMessage,
+  isAuthenticated = false,
+  onRequireAuth
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'morning' | 'afternoon' | 'evening' | 'night'>('all');
-  
-  // AI Voice Command Filter State for Contacts
   const [contactSearchQuery, setContactSearchQuery] = useState('');
   const [isVoiceSearchingContact, setIsVoiceSearchingContact] = useState(false);
   const [voiceSearchFeedback, setVoiceSearchFeedback] = useState<string | null>(null);
   const [showVoiceMessages, setShowVoiceMessages] = useState(false);
 
-  const textScaleClass = 
-    textSize === 'ultra' ? 'text-2xl sm:text-3xl' :
-    textSize === 'xlarge' ? 'text-xl sm:text-2xl' :
-    textSize === 'large' ? 'text-lg sm:text-xl' :
-    textSize === 'normal' ? 'text-base sm:text-lg' : 'text-sm sm:text-base';
+  const isBn = language === 'bn';
 
-  const headingScaleClass = 
-    textSize === 'ultra' ? 'text-3xl sm:text-5xl font-black' :
-    textSize === 'xlarge' ? 'text-2xl sm:text-4xl font-black' :
-    textSize === 'large' ? 'text-xl sm:text-3xl font-black' :
-    textSize === 'normal' ? 'text-lg sm:text-2xl font-bold' : 'text-base sm:text-xl font-bold';
+  const textScaleClass =
+    textSize === 'ultra' ? 'text-xl sm:text-2xl' :
+    textSize === 'xlarge' ? 'text-lg sm:text-xl' :
+    textSize === 'large' ? 'text-base sm:text-lg' :
+    textSize === 'normal' ? 'text-sm sm:text-base' : 'text-sm';
 
-  // Helper for voice reading with volume boost & voice gender selection
+  const headingScaleClass =
+    textSize === 'ultra' ? 'text-2xl sm:text-4xl font-bold' :
+    textSize === 'xlarge' ? 'text-2xl sm:text-3xl font-bold' :
+    textSize === 'large' ? 'text-xl sm:text-2xl font-bold' :
+    textSize === 'normal' ? 'text-lg sm:text-xl font-bold' : 'text-base sm:text-lg font-bold';
+
   const speakText = (text: string) => {
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
-      
+
       const voices = window.speechSynthesis.getVoices();
       const langPrefix = language === 'bn' ? 'bn' : 'en';
       const langVoices = voices.filter(v => v.lang.toLowerCase().startsWith(langPrefix));
-      
-      // Determine best lang code based on available voices, or fallback
+
       if (language === 'bn') {
         const bdVoice = langVoices.find(v => v.lang === 'bn-BD');
         utterance.lang = bdVoice ? 'bn-BD' : 'bn-IN';
@@ -95,19 +117,19 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
       utterance.pitch = voiceGender === 'female' ? 1.1 : 0.85;
 
       if (voiceGender === 'female') {
-        const fVoice = langVoices.find(v => 
-          v.name.toLowerCase().includes('female') || 
-          v.name.toLowerCase().includes('google bangla') || 
-          v.name.toLowerCase().includes('zira') || 
+        const fVoice = langVoices.find(v =>
+          v.name.toLowerCase().includes('female') ||
+          v.name.toLowerCase().includes('google bangla') ||
+          v.name.toLowerCase().includes('zira') ||
           v.name.toLowerCase().includes('heera') ||
           v.name.toLowerCase().includes('samantha')
         ) || langVoices[0];
         if (fVoice) utterance.voice = fVoice;
       } else {
-        const mVoice = langVoices.find(v => 
-          v.name.toLowerCase().includes('male') || 
-          v.name.toLowerCase().includes('david') || 
-          v.name.toLowerCase().includes('ravi') || 
+        const mVoice = langVoices.find(v =>
+          v.name.toLowerCase().includes('male') ||
+          v.name.toLowerCase().includes('david') ||
+          v.name.toLowerCase().includes('ravi') ||
           v.name.toLowerCase().includes('hemant')
         ) || langVoices[1] || langVoices[0];
         if (mVoice) utterance.voice = mVoice;
@@ -117,17 +139,14 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
     }
   };
 
-  // Voice Command Contact Filter Handler with Toggle ON/OFF support
   const recognitionRef = React.useRef<any>(null);
 
   const processVoiceContactSearch = (spokenText: string) => {
     const raw = spokenText.trim();
     if (!raw) return;
 
-    // Clean voice command words
     let cleaned = raw.toLowerCase();
 
-    // Bengali stop/command phrases
     const bnStopWords = [
       'ফোন নম্বর দাও', 'ফোন নম্বর কত', 'ফোন দাও', 'ফোন করো', 'ফোন কর', 'কল দাও', 'কল করো', 'কল কর',
       'নম্বর দাও', 'নম্বর বলো', 'নম্বর কত', 'খুঁজে দাও', 'খুঁজুন', 'ডায়াল করো', 'ডায়াল কর',
@@ -135,7 +154,6 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
     ];
     bnStopWords.forEach(w => { cleaned = cleaned.replaceAll(w, ''); });
 
-    // English stop/command phrases
     const enStopWords = [
       'show number for', 'get number of', 'find number for', 'what is number of', 'phone number of',
       'call to', 'call', 'dial', 'phone', 'find', 'search', 'contact for', 'contact', 'number for', 'who is', 'please', 'give me'
@@ -147,15 +165,13 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
 
     const q = searchQuery.toLowerCase();
 
-    // 1. Exact or partial match
-    let matches = contacts.filter(c => 
+    let matches = contacts.filter(c =>
       c.name.toLowerCase().includes(q) ||
       c.relationship.toLowerCase().includes(q) ||
       (c.relationshipBn && c.relationshipBn.toLowerCase().includes(q)) ||
       c.phone.includes(q)
     );
 
-    // 2. Synonym / Phonetic mapping if no direct match
     if (matches.length === 0) {
       const synonyms: Record<string, string[]> = {
         'doctor': ['dr', 'ডাক্তার', 'ডাঃ', 'চিকিৎসক', 'মেডিকেল', 'doc'],
@@ -182,23 +198,22 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
 
     if (matches.length > 0) {
       const top = matches[0];
-      const rel = language === 'bn' ? (top.relationshipBn || top.relationship) : top.relationship;
-      const resText = language === 'bn'
-        ? `পাওয়া গেছে! ${top.name} (${rel}), ফোন নম্বর হলো: ${top.phone}`
-        : `Found ${top.name} (${rel}), phone number is: ${top.phone}`;
-      setVoiceSearchFeedback(`✅ ${resText}`);
+      const rel = isBn ? (top.relationshipBn || top.relationship) : top.relationship;
+      const resText = isBn
+        ? `পাওয়া গেছে: ${top.name} (${rel}), ফোন নম্বর: ${top.phone}`
+        : `Found ${top.name} (${rel}), phone number: ${top.phone}`;
+      setVoiceSearchFeedback(resText);
       speakText(resText);
     } else {
-      const noText = language === 'bn'
+      const noText = isBn
         ? `"${raw}" নামে কোনো পরিচিতি পাওয়া যায়নি।`
         : `No contact matching "${raw}" was found.`;
-      setVoiceSearchFeedback(`❌ ${noText}`);
+      setVoiceSearchFeedback(noText);
       speakText(noText);
     }
   };
 
   const handleToggleVoiceSearchContact = () => {
-    // If currently listening, turn it OFF
     if (isVoiceSearchingContact) {
       if (recognitionRef.current) {
         try {
@@ -208,41 +223,39 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
         }
       }
       setIsVoiceSearchingContact(false);
-      const offMsg = language === 'bn' ? '⏹️ মাইক্রোফোন বন্ধ করা হয়েছে (OFF)' : '⏹️ Microphone turned OFF';
+      const offMsg = isBn ? 'মাইক্রোফোন বন্ধ করা হয়েছে।' : 'Microphone turned off.';
       setVoiceSearchFeedback(offMsg);
-      speakText(language === 'bn' ? 'মাইক্রোফোন বন্ধ করা হলো।' : 'Microphone turned off.');
+      speakText(offMsg);
       return;
     }
 
-    // Otherwise, turn it ON
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    
+
     setIsVoiceSearchingContact(true);
-    const listeningMsg = language === 'bn' 
-      ? '🎙️ [চালু আছে/ON] শুনছি... যার সাথে কথা বলতে চান নাম বলুন (যেমন: ডাক্তার, ছেলে, মেয়ে)... বন্ধ করতে মাইকে আবার চাপুন।' 
-      : '🎙️ [ON] Listening... Say contact name (e.g. Doctor, Son, Daughter)... Tap mic again to stop.';
+    const listeningMsg = isBn
+      ? 'শুনছি — নাম বা সম্পর্ক বলুন (যেমন: ডাক্তার, ছেলে, মেয়ে)। বন্ধ করতে আবার চাপুন।'
+      : 'Listening — say a contact name or relation (e.g., Doctor, Son). Tap again to stop.';
     setVoiceSearchFeedback(listeningMsg);
-    
-    speakText(language === 'bn' ? 'মাইক্রোফোন চালু হয়েছে। নাম বলুন।' : 'Microphone is ON. Say contact name.');
+    speakText(isBn ? 'মাইক্রোফোন চালু হয়েছে। নাম বলুন।' : 'Microphone is active. Say contact name.');
 
     if (!SpeechRecognition) {
       setTimeout(() => {
         setIsVoiceSearchingContact(false);
         const promptName = prompt(
-          language === 'bn' ? 'ব্রাউজারে ভয়েস সাপোর্ট নেই। নাম বা সম্পর্ক লিখুন:' : 'Speech recognition not available. Type name:',
-          'ডাক্তার'
+          isBn ? 'ব্রাউজারে ভয়েস সাপোর্ট নেই। নাম বা সম্পর্ক লিখুন:' : 'Speech recognition not available. Enter name:',
+          isBn ? 'ডাক্তার' : 'Doctor'
         );
         if (promptName) {
           processVoiceContactSearch(promptName);
         }
-      }, 500);
+      }, 400);
       return;
     }
 
     try {
       const recognition = new SpeechRecognition();
       recognitionRef.current = recognition;
-      recognition.lang = language === 'bn' ? 'bn-BD' : 'en-US';
+      recognition.lang = isBn ? 'bn-BD' : 'en-US';
       recognition.continuous = false;
       recognition.interimResults = false;
 
@@ -252,17 +265,16 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
         processVoiceContactSearch(raw);
       };
 
-      recognition.onerror = (err: any) => {
+      recognition.onerror = () => {
         setIsVoiceSearchingContact(false);
         const promptName = prompt(
-          language === 'bn' ? 'ভয়েস গ্রহণে সমস্যা হয়েছে। নাম লিখুন:' : 'Voice input failed. Enter name:',
-          language === 'bn' ? 'ডাক্তার' : 'Doctor'
+          isBn ? 'ভয়েস গ্রহণে সমস্যা হয়েছে। নাম লিখুন:' : 'Voice input unavailable. Enter name:',
+          isBn ? 'ডাক্তার' : 'Doctor'
         );
         if (promptName) {
           processVoiceContactSearch(promptName);
         } else {
-          const errText = language === 'bn' ? 'ভয়েস বন্ধ হয়েছে। আবার বড় মাইকে চাপ দিন।' : 'Voice turned OFF. Tap big mic to try again.';
-          setVoiceSearchFeedback(`⚠️ ${errText}`);
+          setVoiceSearchFeedback(isBn ? 'ভয়েস অনুসন্ধান বন্ধ হয়েছে। আবার চেষ্টা করতে চাপুন।' : 'Voice search stopped. Tap mic to try again.');
         }
       };
 
@@ -271,7 +283,7 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
       };
 
       recognition.start();
-    } catch (e) {
+    } catch {
       setIsVoiceSearchingContact(false);
     }
   };
@@ -282,27 +294,21 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
     const slotBn = translateToBengaliText(med.timeSlot);
     const timeBn = translateToBengaliText(med.time);
     const instBn = med.instructions ? translateToBengaliText(med.instructions) : '';
-    const takenBn = med.takenAt ? `খাওয়া হয়েছে ${translateToBengaliText(med.takenAt)}-এ` : '';
+    const takenBn = med.takenAt ? `খাওয়া হয়েছে ${translateToBengaliText(med.takenAt)}-এ` : '';
 
     let speech = `${nameBn}। ${dosageBn}। ${slotBn}, ${timeBn}`;
-    if (takenBn) {
-      speech += `। ${takenBn}`;
-    }
-    if (instBn) {
-      speech += `। ${instBn}`;
-    }
+    if (takenBn) speech += `। ${takenBn}`;
+    if (instBn) speech += `। ${instBn}`;
     return speech;
   };
 
   const speakFullMedicineSchedule = () => {
     if (medicines.length === 0) {
-      speakText(language === 'bn' ? 'আজকের দিনে কোনো ওষুধ নির্ধারণ করা নেই।' : 'No medicines scheduled for today.');
+      speakText(isBn ? 'আজকের দিনে কোনো ওষুধ নির্ধারণ করা নেই।' : 'No medicines scheduled for today.');
       return;
     }
 
-    let speech = language === 'bn'
-      ? `আজকের ওষুধের তালিকা: `
-      : `Today's medicine list: `;
+    let speech = isBn ? 'আজকের ওষুধের তালিকা: ' : "Today's medicine list: ";
 
     medicines.forEach((med, index) => {
       let slotBn = 'সময়';
@@ -315,11 +321,8 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
       const dosageBn = translateToBengaliText(med.dosage);
       const timeBn = translateToBengaliText(med.time);
       const instBn = translateToBengaliText(med.instructions || 'পানির সাথে সেবন করুন');
-      const statusBn = med.taken
-        ? (language === 'bn' ? 'খাওয়া হয়েছে' : 'taken')
-        : (language === 'bn' ? 'এখনও বাকি' : 'pending');
 
-      if (language === 'bn') {
+      if (isBn) {
         speech += `${index + 1}: ${slotBn} ${timeBn}-এ ${nameBn}, ${dosageBn}, ${instBn}। `;
       } else {
         speech += `${index + 1}: ${med.timeSlot} ${med.time} ${med.name}, dosage ${med.dosage}, ${med.instructions || ''}. `;
@@ -332,430 +335,478 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
   const todayMedicines = medicines;
   const takenCount = medicines.filter(m => m.taken).length;
   const progressPercent = medicines.length > 0 ? Math.round((takenCount / medicines.length) * 100) : 0;
+  const nextPendingMed = medicines.find(m => !m.taken);
+
+  const filteredContacts = contacts.filter(c => {
+    if (!contactSearchQuery.trim()) return true;
+    const q = contactSearchQuery.toLowerCase().trim();
+    return (
+      c.name.toLowerCase().includes(q) ||
+      c.relationship.toLowerCase().includes(q) ||
+      (c.relationshipBn && c.relationshipBn.toLowerCase().includes(q)) ||
+      c.phone.includes(q)
+    );
+  });
+
+  const filteredMedicines = todayMedicines.filter(m => {
+    if (selectedCategory === 'all') return true;
+    if (selectedCategory === 'morning') return m.timeSlot === 'Morning';
+    if (selectedCategory === 'afternoon') return m.timeSlot === 'Afternoon';
+    if (selectedCategory === 'evening') return m.timeSlot === 'Evening';
+    if (selectedCategory === 'night') return m.timeSlot === 'Night';
+    return true;
+  });
 
   return (
-    <div className="w-full max-w-6xl mx-auto px-3 sm:px-6 py-6 sm:py-8 space-y-6 sm:space-y-8 pb-20 overflow-x-hidden">
-      {/* Voice Assistant Hero Banner (Matching Exact Custom UI Design) */}
-      <div className="relative overflow-hidden rounded-3xl bg-slate-50/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700 p-6 sm:p-10 text-center shadow-xl backdrop-blur-md space-y-6">
-        
-        {/* Top Header Bar inside Card */}
-        <div className="flex items-center justify-between flex-wrap gap-3 max-w-4xl mx-auto">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-100/80 dark:bg-blue-950/80 text-blue-900 dark:text-blue-200 text-xs sm:text-sm font-bold border border-blue-200 dark:border-blue-800 shadow-xs">
-            <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400 animate-spin" />
-            <span>{language === 'bn' ? 'আপনার ডিজিটাল স্বাস্থ্য সেবক প্রস্তুত' : 'CareVoice Digital Assistant'}</span>
+    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8 pb-20">
+      {/* Focal Voice Companion Hero */}
+      <section className="clinical-card p-6 sm:p-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div className="lg:col-span-7 space-y-5">
+            <p className="text-xs sm:text-sm font-semibold text-teal-700 dark:text-teal-400">
+              {isBn ? 'কেয়ারভয়েস এআই · ডিজিটাল স্বাস্থ্য সহকারী' : 'CareVoice Assistant · Voice-First Senior Care'}
+            </p>
+
+            <h1 className="text-3xl sm:text-4xl lg:text-[2.75rem] font-display font-bold text-slate-900 dark:text-white tracking-tight leading-[1.15] [text-wrap:balance]">
+              {isBn
+                ? (user?.name ? `আসসালামু আলাইকুম, ${user.name.split(' ')[0]}। কীভাবে সাহায্য করতে পারি?` : 'আজ আপনাকে কীভাবে সাহায্য করতে পারি?')
+                : (user?.name ? `Good day, ${user.name.split(' ')[0]}. How can I help you?` : 'How can I help you today?')}
+            </h1>
+
+            <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 max-w-2xl leading-relaxed">
+              {isVoiceOpen
+                ? (isBn ? 'এআই ভয়েস সহকারী চালু আছে — কথা বলুন বা বন্ধ করতে মাইক্রোফোনে চাপ দিন।' : 'Voice assistant is active — speak naturally or tap the microphone to stop.')
+                : (isBn ? 'কথা বলতে ডানপাশের মাইক্রোফোনে একবার চাপ দিন। ধরে রাখার প্রয়োজন নেই।' : 'Tap the microphone once to start a natural voice conversation in Bangla or English.')}
+            </p>
+
+            {/* Next Medication Status Bar */}
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0 border border-teal-200/60 dark:border-teal-800">
+                  <Pill className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    {isBn ? 'পরবর্তী ওষুধের সময়সূচী' : 'Next Scheduled Medication'}
+                  </p>
+                  <p className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                    {nextPendingMed
+                      ? `${isBn ? translateToBengaliText(nextPendingMed.name) : nextPendingMed.name} · ${isBn ? translateToBengaliText(nextPendingMed.time) : nextPendingMed.time}`
+                      : medicines.length > 0
+                      ? (isBn ? 'আজকের সব ওষুধ খাওয়া সম্পন্ন হয়েছে' : 'All scheduled medications completed today')
+                      : (isBn ? 'কোনো ওষুধ নির্ধারিত নেই' : 'No medications scheduled yet')}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                <button
+                  onClick={speakFullMedicineSchedule}
+                  className="px-4 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Volume2 className="w-4 h-4" />
+                  <span>{isBn ? 'তালিকা শুনুন' : 'Read Schedule'}</span>
+                </button>
+                {onToggleLanguage && (
+                  <button
+                    onClick={onToggleLanguage}
+                    className="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Globe className="w-4 h-4 text-slate-500" />
+                    <span>{isBn ? 'English' : 'বাংলা'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
 
-          {onToggleLanguage && (
-            <button
-              onClick={onToggleLanguage}
-              className="px-4 py-2 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm shadow-md flex items-center gap-2 border-2 border-white transition-transform active:scale-95 cursor-pointer"
-              title={language === 'bn' ? 'ইংরেজিতে পরিবর্তন করুন' : 'Switch to Bangla'}
+          {/* Right Column: Single-Tap Voice Control Orb */}
+          <div className="lg:col-span-5 flex flex-col items-center justify-center">
+            <div
+              className={`w-60 h-60 sm:w-64 sm:h-64 rounded-full flex items-center justify-center transition-colors duration-200 ${
+                isVoiceOpen
+                  ? 'bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900'
+                  : 'bg-teal-50/70 dark:bg-teal-950/20 border border-teal-200/70 dark:border-teal-900/50'
+              }`}
             >
-              <Globe className="w-4 h-4 sm:w-5 sm:h-5 text-slate-950" />
-              <span>{language === 'bn' ? '🌐 ENGLISH (ইংরেজি করুন)' : '🌐 বাংলা (বাংলা করুন)'}</span>
-            </button>
-          )}
-        </div>
-
-        {/* Main Title & Subtitle Matching Image */}
-        <div className="max-w-2xl mx-auto space-y-2">
-          <h2 className="text-2xl sm:text-4xl md:text-5xl font-display font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
-            {language === 'bn' 
-              ? (user?.name ? `আপনাকে কীভাবে সাহায্য করতে পারি, ${user.name.split(' ')[0]}?` : 'আপনাকে কীভাবে সাহায্য করতে পারি?')
-              : (user?.name ? `How can I help you, ${user.name.split(' ')[0]}?` : 'How can I help you today?')}
-          </h2>
-          <p className="text-base sm:text-xl font-medium text-slate-600 dark:text-slate-300">
-            {isVoiceOpen
-              ? (language === 'bn' ? '🔴 এআই সেবক চালু আছে — বন্ধ করতে ১-বার চাপুন' : '🔴 AI Companion Active — Tap once to turn OFF')
-              : (language === 'bn' ? 'কথা বলতে ১-বার চাপ দিন অথবা "হ্যালো কেয়ার" বলুন' : 'Single Tap big mic to speak with me')}
-          </p>
-          <p className="text-xs font-bold text-teal-600 dark:text-teal-400 flex items-center justify-center gap-1.5">
-            <Zap className="w-3.5 h-3.5 fill-teal-500" />
-            <span>{language === 'bn' ? 'এডভান্সড ১-টেপ অন/অফ সিস্টেম (লং প্রেসের প্রয়োজন নেই)' : 'Advanced 1-Tap Toggle System (No Long Press Needed)'}</span>
-          </p>
-        </div>
-
-        {/* Big Concentric Layered SPEAK / MIC Toggle Button */}
-        <div className="py-2 flex items-center justify-center">
-          <div className={`w-60 h-60 sm:w-72 sm:h-72 rounded-full flex items-center justify-center shadow-xl relative transition-all duration-300 ${
-            isVoiceOpen 
-              ? 'bg-red-100/80 dark:bg-red-950/40 ring-8 ring-red-400/30' 
-              : 'bg-blue-100/70 dark:bg-blue-900/30 hover:scale-105'
-          }`}>
-            {/* Middle Concentric Ring */}
-            <div className={`w-44 h-44 sm:w-56 sm:h-56 rounded-full flex items-center justify-center shadow-inner transition-colors ${
-              isVoiceOpen ? 'bg-red-200/80 dark:bg-red-900/50' : 'bg-blue-200/80 dark:bg-blue-800/40'
-            }`}>
-              {/* Inner Main SPEAK Button */}
-              <button
-                onClick={() => {
-                  if (isVoiceOpen) {
-                    if (onCloseVoice) onCloseVoice();
-                  } else {
-                    onOpenVoice();
-                  }
-                }}
-                aria-label={isVoiceOpen ? "Turn Off Microphone" : "Speak Microphone"}
-                title={
+              <div
+                className={`w-48 h-48 sm:w-52 sm:h-52 rounded-full flex items-center justify-center transition-colors duration-200 ${
                   isVoiceOpen
-                    ? (language === 'bn' ? 'মাইক্রোফোন বন্ধ করতে চাপুন' : 'Tap to turn OFF microphone')
-                    : (language === 'bn' ? 'কথা বলতে চাপুন' : 'Tap to speak with AI')
-                }
-                className={`w-32 h-32 sm:w-40 sm:h-40 rounded-full flex flex-col items-center justify-center border-4 border-white shadow-2xl transition-all active:scale-95 cursor-pointer relative group ${
-                  isVoiceOpen
-                    ? 'bg-gradient-to-r from-red-600 via-amber-500 to-red-600 text-white animate-pulse scale-105'
-                    : 'bg-blue-600 hover:bg-blue-700 text-white'
+                    ? 'bg-red-100/80 dark:bg-red-900/30'
+                    : 'bg-teal-100/70 dark:bg-teal-900/30'
                 }`}
               >
-                {isVoiceOpen ? (
-                  <span className="absolute -inset-2 rounded-full bg-red-500/50 animate-ping opacity-80" />
-                ) : (
-                  <span className="absolute -inset-2 rounded-full bg-blue-400/50 animate-ping opacity-75" />
-                )}
-                <Mic className={`w-12 h-12 sm:w-16 sm:h-16 text-white drop-shadow-md relative z-10 ${isVoiceOpen ? 'animate-bounce text-amber-200' : ''}`} />
-                <span className="text-xs sm:text-sm font-black tracking-widest text-white mt-1 uppercase relative z-10">
-                  {isVoiceOpen 
-                    ? (language === 'bn' ? '১-টেপ বন্ধ' : '1-TAP OFF')
-                    : (language === 'bn' ? '১-টেপ চালু' : '1-TAP ON')
-                  }
-                </span>
-              </button>
+                <button
+                  onClick={() => {
+                    if (isVoiceOpen) {
+                      if (onCloseVoice) onCloseVoice();
+                    } else {
+                      onOpenVoice();
+                    }
+                  }}
+                  aria-label={isVoiceOpen ? 'Stop Voice Assistant' : 'Start Voice Assistant'}
+                  className={`w-36 h-36 sm:w-40 sm:h-40 rounded-full flex flex-col items-center justify-center border-4 border-white dark:border-slate-900 shadow-lg transition-transform duration-200 active:scale-95 cursor-pointer ${
+                    isVoiceOpen
+                      ? 'bg-red-600 hover:bg-red-700 text-white'
+                      : 'bg-teal-700 hover:bg-teal-800 text-white'
+                  }`}
+                >
+                  {isVoiceOpen ? (
+                    <MicOff className="w-11 h-11 mb-1.5" />
+                  ) : (
+                    <Mic className="w-11 h-11 mb-1.5" />
+                  )}
+                  <span className="text-xs sm:text-sm font-bold tracking-wide">
+                    {isVoiceOpen
+                      ? (isBn ? 'বন্ধ করুন' : 'Tap to Stop')
+                      : (isBn ? 'কথা বলুন' : 'Tap to Speak')}
+                  </span>
+                </button>
+              </div>
             </div>
+            <p className="mt-3 text-xs font-medium text-slate-500 dark:text-slate-400">
+              {isVoiceOpen
+                ? (isBn ? 'সক্রিয় ভয়েস সেশন' : 'Active voice session')
+                : (isBn ? '১-ট্যাপ ভয়েস চালু / বন্ধ' : '1-Tap Toggle · Bangla & English')}
+            </p>
           </div>
         </div>
+      </section>
 
-      </div>
-
-      {/* 4 Primary Action Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      {/* Symmetrical 4-Column Quick Action Strip */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         {/* Card 1: Medicines */}
-        <div className="premium-card flex flex-col justify-between hover:border-teal-500">
+        <div className="clinical-card p-6 flex flex-col justify-between">
           <div>
-            <div className="w-14 h-14 rounded-2xl bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300 flex items-center justify-center mb-4">
-              <Pill className="w-8 h-8" />
+            <div className="flex items-center justify-between mb-4">
+              <div className="w-11 h-11 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 flex items-center justify-center border border-teal-200/60 dark:border-teal-800">
+                <Pill className="w-5 h-5" />
+              </div>
+              <span className="text-sm font-mono font-bold tabular-nums text-teal-700 dark:text-teal-300">
+                {takenCount}/{medicines.length}
+              </span>
             </div>
-            <h3 className="text-xl font-bold text-slate-800 dark:text-white">
-              {language === 'bn' ? 'আজকের ওষুধপত্র' : 'Today Medicines'}
-            </h3>
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              {isBn ? 'আজকের ওষুধপত্র' : "Today's Medicines"}
+            </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-              {takenCount} of {medicines.length} {language === 'bn' ? 'টি খাওয়া হয়েছে' : 'taken today'}
+              {isBn ? `${progressPercent}% সম্পন্ন হয়েছে` : `${progressPercent}% completed today`}
             </p>
-            <div className="w-full bg-slate-100 dark:bg-slate-700 h-3 rounded-full mt-4 overflow-hidden">
-              <div className="bg-teal-600 h-full transition-all duration-500" style={{ width: `${progressPercent}%` }} />
+            <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full mt-4 overflow-hidden">
+              <div className="bg-teal-600 h-full transition-all duration-300" style={{ width: `${progressPercent}%` }} />
             </div>
           </div>
           <a
             href="#medicines-section"
-            className="mt-6 w-full py-3 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 dark:bg-teal-900/30 dark:text-teal-200 font-bold text-center transition-colors block"
+            className="mt-5 w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
           >
-            {language === 'bn' ? 'ওষুধ তালিকা দেখুন' : 'View Medicines'}
+            <span>{isBn ? 'তালিকা দেখুন' : 'View Schedule'}</span>
+            <ArrowRight className="w-4 h-4" />
           </a>
         </div>
 
-        {/* Card 2: Call Family */}
-        <div className="premium-card flex flex-col justify-between hover:border-blue-500">
+        {/* Card 2: Voice Inbox */}
+        <div className="clinical-card p-6 flex flex-col justify-between">
           <div>
-            <div className="w-14 h-14 rounded-2xl bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 flex items-center justify-center mb-4">
-              <Phone className="w-8 h-8" />
-            </div>
-            <h3 className="text-xl font-bold text-slate-800 dark:text-white">
-              {language === 'bn' ? 'পরিজনকে কল করুন' : 'Call Family'}
-            </h3>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-              {language === 'bn' ? 'ছেলে, মেয়ে বা ডাক্তারের সাথে কথা বলুন' : 'Son, Daughter & Doctor'}
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {contacts.slice(0, 2).map(c => (
-                <span key={c.id} className="text-xs px-2.5 py-1 rounded-full bg-blue-50 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200 font-semibold">
-                  {language === 'bn' ? c.relationshipBn : c.relationship}
+            <div className="flex items-center justify-between mb-4">
+              <div className="w-11 h-11 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center border border-indigo-200/60 dark:border-indigo-800">
+                <MessageCircle className="w-5 h-5" />
+              </div>
+              {unreadVoiceCount > 0 && (
+                <span className="text-xs font-mono font-bold tabular-nums text-indigo-700 dark:text-indigo-300">
+                  {unreadVoiceCount} {isBn ? 'নতুন' : 'unread'}
                 </span>
-              ))}
+              )}
             </div>
-          </div>
-          <a
-            href="#contacts-section"
-            className="mt-6 w-full py-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200 font-bold text-center transition-colors block"
-          >
-            {language === 'bn' ? 'সকল পরিচিতি' : 'All Contacts'}
-          </a>
-        </div>
-
-        {/* Card 3: AI Companion */}
-        <div className="premium-card flex flex-col justify-between hover:border-emerald-500">
-          <div>
-            <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 flex items-center justify-center mb-4">
-              <Mic className="w-8 h-8" />
-            </div>
-            <h3 className="text-xl font-bold text-slate-800 dark:text-white">
-              {language === 'bn' ? 'এআই সঙ্গী চ্যাট' : 'AI Voice Companion'}
-            </h3>
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              {isBn ? 'ভয়েস মেসেজ' : 'Family Voice Inbox'}
+            </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-              {language === 'bn' ? 'বাংলা বা ইংরেজিতে যেকোনো প্রশ্ন করুন' : 'Ask any health question naturally'}
+              {unreadVoiceCount > 0
+                ? (isBn ? `${unreadVoiceCount}টি নতুন ভয়েস বার্তা এসেছে` : `${unreadVoiceCount} new family voice messages`)
+                : (isBn ? 'পরিবারের ভয়েস বার্তা শুনুন ও পাঠান' : 'Listen and reply to family voice notes')}
             </p>
           </div>
           <button
-            onClick={onOpenVoice}
-            className="mt-6 w-full py-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-200 font-bold text-center transition-colors"
+            onClick={() => setShowVoiceMessages(true)}
+            className="mt-5 w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
-            {language === 'bn' ? 'কথা বলা শুরু করুন' : 'Start Conversation'}
+            <span>{isBn ? 'মেসেজ খুলুন' : 'Open Inbox'}</span>
+            <ArrowRight className="w-4 h-4" />
           </button>
         </div>
 
-
-        {/* Voice Messages Button */}
-        <div className="premium-card bg-gradient-to-br from-blue-500 to-indigo-600 border-none shadow-xl flex flex-col items-center justify-center p-6 sm:p-8 cursor-pointer transform transition-all active:scale-95 hover:scale-[1.02]"
-             onClick={() => setShowVoiceMessages(true)}>
-          <div className="w-16 h-16 sm:w-20 sm:h-20 bg-white/20 rounded-full flex items-center justify-center mb-4 relative">
-             <div className="absolute top-0 right-0 w-4 h-4 bg-red-500 rounded-full border-2 border-indigo-600 animate-ping"></div>
-             <div className="absolute top-0 right-0 w-4 h-4 bg-red-500 rounded-full border-2 border-indigo-600"></div>
-             <MessageCircle className="w-8 h-8 sm:w-10 sm:h-10 text-white" />
+        {/* Card 3: Call Family */}
+        <div className="clinical-card p-6 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between mb-4">
+              <div className="w-11 h-11 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 flex items-center justify-center border border-blue-200/60 dark:border-blue-800">
+                <Phone className="w-5 h-5" />
+              </div>
+              <span className="text-sm font-mono font-bold tabular-nums text-slate-600 dark:text-slate-300">
+                {contacts.length}
+              </span>
+            </div>
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              {isBn ? 'পরিজন ও ডাক্তার' : 'Family & Doctor'}
+            </h2>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+              {contacts.length > 0
+                ? contacts.slice(0, 2).map(c => (isBn ? c.relationshipBn : c.relationship)).join(' · ')
+                : (isBn ? 'দ্রুত কল ও ভয়েস অনুসন্ধান' : 'Quick dial and voice contact search')}
+            </p>
           </div>
-          <h2 className="text-2xl sm:text-3xl font-black text-white text-center">
-            {language === 'bn' ? 'ভয়েস মেসেজ' : 'Voice Messages'}
-          </h2>
-          <p className="text-blue-100 font-bold mt-2 text-sm sm:text-base text-center">
-            {language === 'bn' ? 'পরিবারের মেসেজ শুনুন' : 'Family Voice Inbox'}
-          </p>
+          <a
+            href="#contacts-section"
+            className="mt-5 w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+          >
+            <span>{isBn ? 'সকল পরিচিতি' : 'All Contacts'}</span>
+            <ArrowRight className="w-4 h-4" />
+          </a>
         </div>
 
         {/* Card 4: Emergency SOS */}
-        <div className="bg-gradient-to-br from-red-500 to-rose-600 text-white rounded-[24px] p-6 shadow-[0_12px_40px_rgba(225,29,72,0.25)] flex flex-col justify-between border border-red-400">
+        <div className="rounded-2xl p-6 bg-red-600 text-white border border-red-700 flex flex-col justify-between shadow-sm">
           <div>
-            <div className="w-14 h-14 rounded-2xl bg-white/20 text-white flex items-center justify-center mb-4 backdrop-blur-md">
-              <ShieldAlert className="w-8 h-8 animate-pulse" />
+            <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center mb-4">
+              <ShieldAlert className="w-6 h-6" />
             </div>
-            <h3 className="text-2xl font-black">
-              {language === 'bn' ? 'জরুরী সহায়তা SOS' : 'Emergency SOS'}
-            </h3>
-            <p className="text-sm text-red-100 mt-1 font-medium">
-              {language === 'bn' ? 'পড়ে গেলে বা অসুস্থ বোধ করলে ট্যাপ করুন' : 'Tap immediately if you fell or need help'}
+            <h2 className="text-lg font-bold">
+              {isBn ? 'জরুরি সহায়তা (SOS)' : 'Emergency SOS'}
+            </h2>
+            <p className="text-sm text-red-100 mt-1">
+              {isBn ? 'অসুস্থ বোধ করলে বা সাহায্য লাগলে চাপুন' : 'Alert family and helplines immediately'}
             </p>
           </div>
           <button
             onClick={onOpenSOS}
-            className="mt-6 w-full py-4 rounded-2xl bg-white hover:bg-red-50 text-red-700 font-black text-xl shadow-xl transition-transform active:scale-95"
+            className="mt-5 w-full py-3 px-4 rounded-xl bg-white hover:bg-red-50 text-red-700 font-bold text-sm sm:text-base transition-colors cursor-pointer"
           >
-            {language === 'bn' ? 'সহায়তা নিন (SOS)' : 'TRIGGER SOS'}
+            {isBn ? 'SOS সাহায্য নিন' : 'Trigger SOS Alert'}
           </button>
         </div>
-      </div>
-      {/* Main Content Sections: Medicines & Reminders */}
-      <div id="medicines-section" className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left 2 Cols: Medicine Schedule */}
-        <div className="lg:col-span-2 premium-card !p-8 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="p-2 rounded-2xl bg-teal-100 dark:bg-teal-900/50 text-teal-600">
-                <Pill className="w-8 h-8" />
-              </div>
-              <div>
-                <h3 className={`${headingScaleClass} font-display font-black text-slate-800 dark:text-white flex items-center gap-2`}>
-                  <span>{language === 'bn' ? 'আজকের ওষুধ তালিকা' : 'Today Medication Schedule'}</span>
-                </h3>
-                <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">
-                  {language === 'bn' ? 'ওষুধে চাপ দিলে লেখাটি পড়ে শোনাবে (TTS)' : 'Tap medicine box to read aloud via TTS'}
-                </p>
-              </div>
+      </section>
+
+      {/* Main Content Split: Medications (7 cols) & Reminders/Contacts (5 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Left 7 Cols: Medication Schedule */}
+        <section id="medicines-section" className="lg:col-span-7 clinical-card p-6 sm:p-8 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
+            <div>
+              <h2 className={`${headingScaleClass} text-slate-900 dark:text-white`}>
+                {isBn ? 'আজকের ওষুধ তালিকা' : 'Medication Schedule'}
+              </h2>
+              <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                {isBn ? 'যেকোনো ওষুধে চাপ দিলে পড়ে শোনাবে' : 'Tap any medication card to hear instructions aloud'}
+              </p>
             </div>
-            <div className="flex flex-wrap gap-1.5 bg-slate-100 dark:bg-slate-700 p-1.5 rounded-2xl">
-              <button
-                onClick={() => setSelectedCategory('all')}
-                className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${selectedCategory === 'all' ? 'bg-teal-600 text-white shadow' : 'text-slate-600 dark:text-slate-300'}`}
-              >
-                {language === 'bn' ? 'সব' : 'All'}
-              </button>
-              <button
-                onClick={() => setSelectedCategory('morning')}
-                className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${selectedCategory === 'morning' ? 'bg-teal-600 text-white shadow' : 'text-slate-600 dark:text-slate-300'}`}
-              >
-                {language === 'bn' ? '🌅 সকাল' : 'Morning'}
-              </button>
-              <button
-                onClick={() => setSelectedCategory('afternoon')}
-                className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${selectedCategory === 'afternoon' ? 'bg-teal-600 text-white shadow' : 'text-slate-600 dark:text-slate-300'}`}
-              >
-                {language === 'bn' ? '☀️ দুপুর' : 'Afternoon'}
-              </button>
-              <button
-                onClick={() => setSelectedCategory('evening')}
-                className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${selectedCategory === 'evening' ? 'bg-teal-600 text-white shadow' : 'text-slate-600 dark:text-slate-300'}`}
-              >
-                {language === 'bn' ? '🌆 বিকাল' : 'Evening'}
-              </button>
-              <button
-                onClick={() => setSelectedCategory('night')}
-                className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${selectedCategory === 'night' ? 'bg-teal-600 text-white shadow' : 'text-slate-600 dark:text-slate-300'}`}
-              >
-                {language === 'bn' ? '🌙 রাত' : 'Night'}
-              </button>
-            </div>
+            <button
+              onClick={speakFullMedicineSchedule}
+              className="px-3.5 py-2 rounded-xl bg-teal-50 dark:bg-teal-950/60 hover:bg-teal-100 dark:hover:bg-teal-900/60 text-teal-800 dark:text-teal-200 text-xs sm:text-sm font-semibold flex items-center gap-2 border border-teal-200/80 dark:border-teal-800 cursor-pointer whitespace-nowrap"
+            >
+              <Volume2 className="w-4 h-4" />
+              <span>{isBn ? 'সব শুনুন' : 'Listen All'}</span>
+            </button>
           </div>
 
-          <div className="space-y-4">
+          {/* Segmented Time Slot Filter */}
+          <div className="flex flex-wrap gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit">
+            {[
+              { id: 'all', labelBn: 'সব', labelEn: 'All' },
+              { id: 'morning', labelBn: 'সকাল', labelEn: 'Morning' },
+              { id: 'afternoon', labelBn: 'দুপুর', labelEn: 'Afternoon' },
+              { id: 'evening', labelBn: 'বিকাল', labelEn: 'Evening' },
+              { id: 'night', labelBn: 'রাত', labelEn: 'Night' }
+            ].map(tab => (
+              <button
+                key={tab.id}
+                onClick={() => setSelectedCategory(tab.id as any)}
+                className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                  selectedCategory === tab.id
+                    ? 'bg-white dark:bg-slate-900 text-teal-700 dark:text-teal-300 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {isBn ? tab.labelBn : tab.labelEn}
+              </button>
+            ))}
+          </div>
+
+          <div className="space-y-3">
             {todayMedicines.length === 0 ? (
-              <div className="p-8 rounded-2xl bg-teal-50/60 dark:bg-slate-700/40 border border-teal-100 dark:border-slate-600 text-center space-y-3">
-                <Pill className="w-12 h-12 text-teal-600 mx-auto opacity-70" />
-                <h4 className="text-lg font-bold text-slate-800 dark:text-white">
-                  {language === 'bn' ? 'কোনো ওষুধ যুক্ত করা নেই' : 'No Medicines Listed'}
-                </h4>
+              <div className="p-8 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-center space-y-2">
+                <Pill className="w-10 h-10 text-slate-400 mx-auto" />
+                <h3 className="text-base font-bold text-slate-800 dark:text-white">
+                  {isBn ? 'কোনো ওষুধ যুক্ত করা নেই' : 'No Medicines Scheduled'}
+                </h3>
                 <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                  {language === 'bn'
-                    ? 'আপনার পরিজন ফ্যামিলি পোর্টালে (Family Portal) গিয়ে ওষুধ যোগ করলে এখানে দেখতে পাবেন।'
-                    : 'When your family adds medicines in the Family Portal, they will appear here.'}
+                  {isBn
+                    ? 'পরিবার পোর্টাল থেকে ওষুধ যোগ করলে এখানে স্বয়ংক্রিয়ভাবে দেখা যাবে।'
+                    : 'Medicines added from the Family Portal will appear here automatically.'}
+                </p>
+              </div>
+            ) : filteredMedicines.length === 0 ? (
+              <div className="p-6 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-center">
+                <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
+                  {isBn ? 'এই সময়ে কোনো ওষুধ নির্ধারিত নেই।' : 'No medicines scheduled for this time slot.'}
                 </p>
               </div>
             ) : (
-              todayMedicines
-                .filter(m => {
-                  if (selectedCategory === 'all') return true;
-                  if (selectedCategory === 'morning') return m.timeSlot === 'Morning';
-                  if (selectedCategory === 'afternoon') return m.timeSlot === 'Afternoon';
-                  if (selectedCategory === 'evening') return m.timeSlot === 'Evening';
-                  if (selectedCategory === 'night') return m.timeSlot === 'Night';
-                  return true;
-                })
-                .map((med) => {
-                  const phrase = language === 'bn' 
-                    ? getBengaliMedicineSpeech(med)
-                    : `${med.name}, dosage ${med.dosage}, scheduled for ${med.timeSlot} at ${med.time}. ${med.instructions || ''}`;
+              filteredMedicines.map((med) => {
+                const phrase = isBn
+                  ? getBengaliMedicineSpeech(med)
+                  : `${med.name}, dosage ${med.dosage}, scheduled for ${med.timeSlot} at ${med.time}. ${med.instructions || ''}`;
 
-                  return (
-                    <div
-                      key={med.id}
-                      onClick={() => speakText(phrase)}
-                      className={`p-6 rounded-2xl border-2 transition-all flex items-center justify-between gap-4 cursor-pointer hover:border-teal-500 hover:shadow-md active:scale-[0.99] ${
-                        med.taken
-                          ? 'bg-teal-50/50 border-teal-200 dark:bg-teal-950/20 dark:border-teal-800'
-                          : 'bg-white border-slate-200 dark:bg-slate-800 dark:border-slate-700 shadow-sm'
-                      }`}
-                    >
-                      <div className="flex items-center gap-4">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onToggleMedicine(med.id, !med.taken);
-                          }}
-                          className="w-12 h-12 rounded-2xl flex items-center justify-center transition-transform active:scale-95 shrink-0"
-                          title={language === 'bn' ? 'ওষুধ খাওয়া সম্পন্ন চিহ্নিত করতে টিক দিন' : 'Mark as taken'}
-                        >
-                          {med.taken ? (
-                            <CheckCircle2 className="w-10 h-10 text-teal-600 fill-teal-100" />
-                          ) : (
-                            <Circle className="w-10 h-10 text-slate-300 hover:text-teal-500" />
-                          )}
-                        </button>
-                        <div>
-                          <div className="flex items-center gap-3 flex-wrap">
-                            <h4 className={`${textScaleClass} font-bold text-slate-800 dark:text-white ${med.taken ? 'line-through text-slate-400' : ''}`}>
-                              {language === 'bn' ? translateToBengaliText(med.name) : med.name}
-                            </h4>
-                            <span className={`text-xs px-2.5 py-1 rounded-full font-bold ${med.color}`}>
-                              {language === 'bn' ? translateToBengaliText(med.dosage) : med.dosage}
-                            </span>
-                          </div>
-                          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-2 flex-wrap">
-                            <Clock className="w-4 h-4 text-teal-600 shrink-0" />
-                            <span>
-                              {language === 'bn' ? translateToBengaliText(med.timeSlot) : med.timeSlot} • {language === 'bn' ? translateToBengaliText(med.time) : med.time}
-                            </span>
-                            {med.takenAt && (
-                              <span className="text-teal-600 font-semibold">
-                                • {language === 'bn' ? `খাওয়া হয়েছে ${translateToBengaliText(med.takenAt)}-এ` : `Taken at ${med.takenAt}`}
-                              </span>
-                            )}
-                          </p>
-                          {med.instructions && (
-                            <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 italic">
-                              {language === 'bn' ? translateToBengaliText(med.instructions) : med.instructions}
-                            </p>
-                          )}
+                return (
+                  <div
+                    key={med.id}
+                    onClick={() => speakText(phrase)}
+                    className={`p-5 rounded-xl border transition-colors flex items-center justify-between gap-4 cursor-pointer ${
+                      med.taken
+                        ? 'bg-teal-50/40 dark:bg-teal-950/20 border-teal-200 dark:border-teal-800/70'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-teal-500'
+                    }`}
+                  >
+                    <div className="flex items-start sm:items-center gap-4 min-w-0">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleMedicine(med.id, !med.taken);
+                        }}
+                        aria-label={med.taken ? 'Mark as pending' : 'Mark as taken'}
+                        className="w-12 h-12 rounded-xl flex items-center justify-center transition-colors shrink-0 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                      >
+                        {med.taken ? (
+                          <CheckCircle2 className="w-8 h-8 text-teal-600 dark:text-teal-400" />
+                        ) : (
+                          <Circle className="w-8 h-8 text-slate-300 dark:text-slate-600 hover:text-teal-600" />
+                        )}
+                      </button>
+                      <div className="min-w-0">
+                        <div className="flex items-baseline gap-2.5 flex-wrap">
+                          <h3 className={`${textScaleClass} font-bold text-slate-900 dark:text-white ${med.taken ? 'line-through text-slate-400 dark:text-slate-500' : ''}`}>
+                            {isBn ? translateToBengaliText(med.name) : med.name}
+                          </h3>
+                          <span className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400">
+                            · {isBn ? translateToBengaliText(med.dosage) : med.dosage}
+                          </span>
                         </div>
-                      </div>
-                      <div className="p-2.5 rounded-xl bg-teal-50 dark:bg-teal-900/40 text-teal-600 shrink-0 flex items-center gap-1 font-bold text-xs" title={language === 'bn' ? 'শুনতে চাপ দিন' : 'Tap to listen'}>
-                        <Volume2 className="w-5 h-5 text-teal-600" />
+                        <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1 flex items-center gap-2 flex-wrap font-mono tabular-nums">
+                          <span>
+                            {isBn ? translateToBengaliText(med.timeSlot) : med.timeSlot} · {isBn ? translateToBengaliText(med.time) : med.time}
+                          </span>
+                          {med.takenAt && (
+                            <span className="text-teal-700 dark:text-teal-400 font-sans font-semibold">
+                              · {isBn ? `খাওয়া হয়েছে (${translateToBengaliText(med.takenAt)})` : `Taken at ${med.takenAt}`}
+                            </span>
+                          )}
+                        </p>
+                        {med.instructions && (
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                            {isBn ? translateToBengaliText(med.instructions) : med.instructions}
+                          </p>
+                        )}
                       </div>
                     </div>
-                  );
-                })
+
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        speakText(phrase);
+                      }}
+                      className="px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-teal-950/60 text-slate-700 dark:text-slate-200 hover:text-teal-700 shrink-0 flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+                      title={isBn ? 'শুনতে চাপ দিন' : 'Read aloud'}
+                    >
+                      <Volume2 className="w-4 h-4" />
+                      <span className="hidden sm:inline">{isBn ? 'শুনুন' : 'Listen'}</span>
+                    </button>
+                  </div>
+                );
+              })
             )}
           </div>
-        </div>
+        </section>
 
-        {/* Right Col: Today Reminders & Contacts Quick Bar */}
-        <div className="space-y-8">
-          {/* Reminders Card */}
-          <div className="premium-card !p-8 space-y-6">
-            <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
-              <Clock className="w-6 h-6 text-teal-600" />
-              <span>{language === 'bn' ? 'আজকের রিমাইন্ডার' : 'Today Reminders'}</span>
-            </h3>
-            <div className="space-y-3">
+        {/* Right 5 Cols: Reminders & Contacts */}
+        <div className="lg:col-span-5 space-y-6">
+          {/* Today's Reminders */}
+          <section className="clinical-card p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Clock className="w-5 h-5 text-teal-600" />
+                <span>{isBn ? 'আজকের রিমাইন্ডার' : "Today's Reminders"}</span>
+              </h2>
+              <span className="text-xs font-mono font-semibold tabular-nums text-slate-500">
+                {reminders.length}
+              </span>
+            </div>
+
+            <div className="space-y-2.5">
               {reminders.length === 0 ? (
-                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-700/40 text-center border border-slate-200 dark:border-slate-700">
-                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    {language === 'bn' ? 'কোনো রিমাইন্ডার সেট করা নেই' : 'No Reminders Set'}
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 text-center border border-slate-200/70 dark:border-slate-800">
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    {isBn ? 'কোনো রিমাইন্ডার সেট করা নেই' : 'No reminders scheduled'}
                   </p>
                 </div>
               ) : (
                 reminders.map(rem => (
-                  <div key={rem.id} className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-700/50 flex items-center justify-between gap-3 border border-slate-100 dark:border-slate-700">
-                    <div className="flex items-center gap-3">
-                      <span className="w-3 h-3 rounded-full bg-teal-500" />
-                      <div>
-                        <h4 className="font-bold text-slate-800 dark:text-white text-sm">
-                          {language === 'bn' ? rem.titleBn : rem.title}
-                        </h4>
-                        <p className="text-xs text-slate-500">{rem.time}</p>
-                      </div>
+                  <div
+                    key={rem.id}
+                    className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between gap-3 border border-slate-200/70 dark:border-slate-800"
+                  >
+                    <div className="min-w-0">
+                      <h3 className="font-semibold text-slate-900 dark:text-white text-sm truncate">
+                        {isBn ? rem.titleBn : rem.title}
+                      </h3>
+                      <p className="text-xs font-mono tabular-nums text-slate-500 mt-0.5">{rem.time}</p>
                     </div>
-                    {rem.completed ? (
-                      <span className="text-xs px-2 py-1 rounded bg-teal-100 text-teal-800 font-bold">Done</span>
-                    ) : (
-                      <span className="text-xs px-2 py-1 rounded bg-amber-100 text-amber-800 font-bold">Pending</span>
-                    )}
+                    <span
+                      className={`text-xs font-semibold whitespace-nowrap ${
+                        rem.completed
+                          ? 'text-teal-700 dark:text-teal-400'
+                          : 'text-amber-700 dark:text-amber-400'
+                      }`}
+                    >
+                      {rem.completed ? (isBn ? 'সম্পন্ন' : 'Done') : (isBn ? 'বাকি' : 'Pending')}
+                    </span>
                   </div>
                 ))
               )}
             </div>
-          </div>
+          </section>
 
-          {/* Quick Contacts Card */}
-          <div id="contacts-section" className="premium-card !p-8 space-y-6">
-            <h3 className="text-xl font-display font-black text-slate-800 dark:text-white flex items-center gap-2">
-              <Phone className="w-6 h-6 text-blue-600" />
-              <span>{language === 'bn' ? 'জরুরী পরিচিতি ও হটলাইন' : 'Family & National Helplines'}</span>
-            </h3>
-
-            {/* Bangladesh Helplines Bar */}
-            <div className="p-3 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 space-y-2">
-              <p className="text-xs font-black text-red-700 dark:text-red-300 uppercase tracking-wider">
-                {language === 'bn' ? '🇧🇩 বাংলাদেশ জরুরী হটলাইন' : '🇧🇩 Bangladesh Helplines'}
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                <a
-                  href="tel:999"
-                  className="p-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-xs flex items-center justify-center gap-2 shadow"
-                >
-                  <Phone className="w-3.5 h-3.5 animate-bounce" />
-                  <span>৯৯৯ জাতীয় সেবা</span>
-                </a>
-                <a
-                  href="tel:16263"
-                  className="p-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center gap-2 shadow"
-                >
-                  <Phone className="w-3.5 h-3.5 animate-bounce" />
-                  <span>১৬২৬৩ স্বাস্থ্য সেবা</span>
-                </a>
-              </div>
+          {/* Contacts & National Helplines */}
+          <section id="contacts-section" className="clinical-card p-6 space-y-5">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Phone className="w-5 h-5 text-teal-600" />
+                <span>{isBn ? 'পরিজন ও জরুরি হটলাইন' : 'Family & National Helplines'}</span>
+              </h2>
             </div>
 
-            {/* Human-Centered Voice Command Contact Search Box with Single Big Mic Toggle Button */}
-            <div className="p-6 rounded-3xl bg-gradient-to-br from-blue-50 via-indigo-50 to-slate-50 dark:from-slate-800 dark:via-slate-800/90 dark:to-slate-900 border-2 border-blue-200 dark:border-blue-900 space-y-5 shadow-xl text-center">
-              
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black uppercase tracking-wider text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
-                  <Phone className="w-4 h-4 text-blue-600" />
-                  <span>{language === 'bn' ? 'ভয়েসে কথা বলে পরিচিতি নম্বর খুঁজুন' : 'Speak to Find Phone Number'}</span>
+            {/* National Helplines */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <a
+                href="tel:999"
+                className="p-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors"
+              >
+                <Phone className="w-4 h-4 shrink-0" />
+                <span>{isBn ? '৯৯৯ জরুরি সেবা' : '999 Emergency'}</span>
+              </a>
+              <a
+                href="tel:16263"
+                className="p-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors"
+              >
+                <Phone className="w-4 h-4 shrink-0" />
+                <span>{isBn ? '১৬২৬৩ স্বাস্থ্য' : '16263 Health'}</span>
+              </a>
+            </div>
+
+            {/* Voice Contact Finder */}
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {isBn ? 'ভয়েস বা টেক্সটে নম্বর খুঁজুন' : 'Find Contact by Voice or Name'}
                 </span>
                 {contactSearchQuery && (
                   <button
@@ -763,115 +814,63 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
                       setContactSearchQuery('');
                       setVoiceSearchFeedback(null);
                     }}
-                    className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-white flex items-center gap-1 cursor-pointer bg-white dark:bg-slate-700 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-600 shadow-xs"
+                    className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 flex items-center gap-1 cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
-                    <span>{language === 'bn' ? 'সকল নম্বর দেখুন' : 'Show All'}</span>
+                    <span>{isBn ? 'সব দেখুন' : 'Reset'}</span>
                   </button>
                 )}
               </div>
 
-              {/* Central Single Big Toggle Microphone Button */}
-              <div className="flex flex-col items-center justify-center space-y-3 py-2">
+              <div className="flex items-center gap-3">
                 <button
                   onClick={handleToggleVoiceSearchContact}
-                  className={`w-24 h-24 sm:w-28 sm:h-28 rounded-full flex items-center justify-center transition-all duration-300 transform active:scale-95 cursor-pointer shadow-2xl relative border-4 ${
+                  className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                     isVoiceSearchingContact
-                      ? 'bg-gradient-to-r from-red-500 via-amber-500 to-red-600 text-white border-white animate-pulse ring-8 ring-amber-400/50 scale-105'
-                      : 'bg-gradient-to-r from-blue-600 to-indigo-700 hover:from-blue-700 hover:to-indigo-800 text-white border-amber-300 hover:scale-105'
+                      ? 'bg-red-600 hover:bg-red-700 text-white'
+                      : 'bg-teal-700 hover:bg-teal-800 text-white'
                   }`}
-                  title={
-                    isVoiceSearchingContact
-                      ? (language === 'bn' ? 'মাইক্রোফোন বন্ধ করতে চাপুন' : 'Tap to stop microphone')
-                      : (language === 'bn' ? 'কথা বলতে চাপুন' : 'Tap to turn on microphone')
-                  }
+                  title={isVoiceSearchingContact ? (isBn ? 'মাইক্রোফোন বন্ধ করুন' : 'Stop listening') : (isBn ? 'কথা বলে খুঁজুন' : 'Tap to speak')}
                 >
-                  {isVoiceSearchingContact && (
-                    <span className="absolute -inset-3 rounded-full bg-red-400/40 animate-ping opacity-75" />
-                  )}
-                  <Mic className={`w-12 h-12 sm:w-14 sm:h-14 relative z-10 ${isVoiceSearchingContact ? 'animate-bounce text-white' : 'text-amber-300'}`} />
+                  {isVoiceSearchingContact ? <MicOff className="w-6 h-6" /> : <Mic className="w-6 h-6" />}
                 </button>
-
-                {/* ON/OFF Status Badge & Instruction */}
-                <div className="space-y-1">
-                  <span className={`inline-block px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider ${
-                    isVoiceSearchingContact
-                      ? 'bg-red-500 text-white animate-pulse shadow-md'
-                      : 'bg-emerald-600 text-white shadow-sm'
-                  }`}>
-                    {isVoiceSearchingContact
-                      ? (language === 'bn' ? '🔴 1-TAP OFF (বন্ধ করতে চাপুন)' : '🔴 VOICE ON — TAP TO STOP')
-                      : (language === 'bn' ? '🟢 1-TAP ON (কথা বলতে ১-বার চাপুন)' : '🟢 VOICE OFF — TAP TO START')}
-                  </span>
-                  
-                  <h4 className="text-base sm:text-lg font-black text-slate-800 dark:text-white pt-1">
-                    {isVoiceSearchingContact
-                      ? (language === 'bn' ? 'শুনছি... বন্ধ করতে আবার ১-বার চাপুন' : 'Listening... Tap mic once to turn OFF')
-                      : (language === 'bn' ? 'কথা বলতে বড় মাইকে ১-বার চাপ দিন' : 'Tap the Big Mic once to Speak')}
-                  </h4>
-                  <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                    {language === 'bn' 
-                      ? '⚡ ধরে রাখার প্রয়োজন নেই • ১-টেপে কথা বলুন ও বন্ধ করুন'
-                      : '⚡ Advanced 1-Tap Toggle — No Press & Hold Needed'}
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {language === 'bn' 
-                      ? 'উদাহরণ: "ডাক্তার", "ছেলে", "মেয়ে", "নম্বর কত"'
-                      : 'Say "Doctor", "Son", "Daughter" or contact name'}
-                  </p>
+                <div className="flex-1 relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3.5" />
+                  <input
+                    type="text"
+                    value={contactSearchQuery}
+                    onChange={(e) => processVoiceContactSearch(e.target.value)}
+                    placeholder={isBn ? 'নাম বা সম্পর্ক লিখুন...' : 'Search name, relation, phone...'}
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+                  />
                 </div>
               </div>
 
-              {/* Text Search input fallback */}
-              <div className="relative max-w-md mx-auto">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3.5" />
-                <input
-                  type="text"
-                  value={contactSearchQuery}
-                  onChange={(e) => processVoiceContactSearch(e.target.value)}
-                  placeholder={language === 'bn' ? 'অথবা লিখে সার্চ করুন (যেমন: রফিক, ডাক্তার)...' : 'Or type name or phone to search...'}
-                  className="w-full pl-9 pr-4 py-2.5 rounded-2xl border border-blue-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-inner"
-                />
-              </div>
-
-              {/* Quick Sample Voice Command Chips */}
-              <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
-                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mr-1">
-                  {language === 'bn' ? 'দ্রুত ক্লিক করুন:' : 'Quick Select:'}
-                </span>
-
+              {/* Quick Filter Buttons */}
+              <div className="flex flex-wrap gap-1.5">
                 {[
-                  { labelBn: '👨‍⚕️ ডাক্তার', labelEn: '👨‍⚕️ Doctor', query: 'ডাক্তার' },
-                  { labelBn: '👦 ছেলে', labelEn: '👦 Son', query: 'ছেলে' },
-                  { labelBn: '👧 মেয়ে', labelEn: '👧 Daughter', query: 'মেয়ে' },
-                  { labelBn: '🚨 জরুরী', labelEn: '🚨 Emergency', query: 'জরুরী' },
-                  { labelBn: '🔄 সব পরিচিতি', labelEn: '🔄 Show All', query: '' }
+                  { labelBn: 'ডাক্তার', labelEn: 'Doctor', query: 'ডাক্তার' },
+                  { labelBn: 'ছেলে', labelEn: 'Son', query: 'ছেলে' },
+                  { labelBn: 'মেয়ে', labelEn: 'Daughter', query: 'মেয়ে' },
+                  { labelBn: 'জরুরি', labelEn: 'Emergency', query: 'জরুরী' }
                 ].map((chip, idx) => (
                   <button
                     key={idx}
-                    onClick={() => {
-                      if (!chip.query) {
-                        setContactSearchQuery('');
-                        setVoiceSearchFeedback(null);
-                      } else {
-                        processVoiceContactSearch(chip.query);
-                      }
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-blue-200 dark:border-slate-700 hover:bg-blue-100 dark:hover:bg-slate-700 text-xs font-bold text-blue-900 dark:text-blue-200 shadow-xs cursor-pointer transition-colors"
+                    onClick={() => processVoiceContactSearch(chip.query)}
+                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-teal-500 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer transition-colors"
                   >
-                    {language === 'bn' ? chip.labelBn : chip.labelEn}
+                    {isBn ? chip.labelBn : chip.labelEn}
                   </button>
                 ))}
               </div>
 
-              {/* Feedback Message */}
               {voiceSearchFeedback && (
-                <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-800 border-2 border-blue-300 dark:border-slate-700 text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 flex items-center justify-between gap-2 shadow-md">
-                  <span className="text-left font-bold">{voiceSearchFeedback}</span>
+                <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 flex items-center justify-between gap-2">
+                  <span>{voiceSearchFeedback}</span>
                   <button
-                    onClick={() => speakText(voiceSearchFeedback.replace(/^[✅❌⚠️⏹️🎙️🔴⚪]\s*/, ''))}
-                    className="p-2 rounded-xl bg-blue-50 dark:bg-slate-700 hover:bg-blue-100 text-blue-600 dark:text-blue-300 cursor-pointer shrink-0 border border-blue-200 dark:border-slate-600"
-                    title={language === 'bn' ? 'ভয়েসে আবার শুনুন' : 'Replay Voice'}
+                    onClick={() => speakText(voiceSearchFeedback)}
+                    className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 cursor-pointer shrink-0"
+                    title={isBn ? 'আবার শুনুন' : 'Replay'}
                   >
                     <Volume2 className="w-4 h-4" />
                   </button>
@@ -879,93 +878,91 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
               )}
             </div>
 
+            {/* Contacts List */}
             <div className="space-y-3">
-              {contacts
-                .filter(c => {
-                  if (!contactSearchQuery.trim()) return true;
-                  const q = contactSearchQuery.toLowerCase().trim();
-                  return (
-                    c.name.toLowerCase().includes(q) ||
-                    c.relationship.toLowerCase().includes(q) ||
-                    (c.relationshipBn && c.relationshipBn.toLowerCase().includes(q)) ||
-                    c.phone.includes(q)
-                  );
-                })
-                .map(contact => (
-                  <div key={contact.id} className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-700/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border border-slate-200 dark:border-slate-700 shadow-sm transition-all hover:border-blue-400">
-                    <div className="flex items-center gap-3">
-                      <div className={`w-12 h-12 rounded-2xl ${contact.avatarBg} text-white flex items-center justify-center font-black text-lg shadow-md shrink-0`}>
-                        {contact.name.charAt(0)}
-                      </div>
-                      <div>
-                        <h4 className="font-extrabold text-slate-800 dark:text-white text-base sm:text-lg">{contact.name}</h4>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-600 text-slate-700 dark:text-slate-200 font-bold">
-                            {language === 'bn' ? contact.relationshipBn : contact.relationship}
-                          </span>
-                          <span className="text-base sm:text-lg font-black font-mono text-teal-700 dark:text-teal-400">
-                            {contact.phone}
-                          </span>
-                        </div>
-                      </div>
+              {filteredContacts.map(contact => (
+                <div
+                  key={contact.id}
+                  className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border border-slate-200/80 dark:border-slate-800"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className={`w-11 h-11 rounded-xl ${contact.avatarBg || 'bg-teal-700'} text-white flex items-center justify-center font-bold text-base shrink-0`}>
+                      {contact.name.charAt(0)}
                     </div>
-                    <a
-                      href={`tel:${contact.phone}`}
-                      onClick={(e) => {
-                        onCallContact(contact);
-                      }}
-                      className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-black text-sm sm:text-base shadow-md flex items-center justify-center gap-2 transition-transform active:scale-95 cursor-pointer border border-teal-500 shrink-0"
-                    >
-                      <Phone className="w-5 h-5 text-white animate-bounce" />
-                      <span>{language === 'bn' ? '📞 ডায়াল করুন' : '📞 Dial'}</span>
-                    </a>
+                    <div className="min-w-0">
+                      <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base truncate">
+                        {contact.name}
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 flex-wrap">
+                        <span>{isBn ? contact.relationshipBn : contact.relationship}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono font-semibold tabular-nums text-teal-700 dark:text-teal-400">
+                          {contact.phone}
+                        </span>
+                      </p>
+                    </div>
                   </div>
-                ))}
-
-              {contacts.filter(c => {
-                if (!contactSearchQuery.trim()) return true;
-                const q = contactSearchQuery.toLowerCase().trim();
-                return (
-                  c.name.toLowerCase().includes(q) ||
-                  c.relationship.toLowerCase().includes(q) ||
-                  (c.relationshipBn && c.relationshipBn.toLowerCase().includes(q)) ||
-                  c.phone.includes(q)
-                );
-              }).length === 0 && (
-                <div className="p-6 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-center space-y-2">
-                  <p className="text-sm font-bold text-amber-900 dark:text-amber-200">
-                    {language === 'bn' ? `"${contactSearchQuery}" নামে কোনো পরিচিতি পাওয়া যায়নি।` : `No contact found for "${contactSearchQuery}".`}
-                  </p>
-                  <button
-                    onClick={() => {
-                      setContactSearchQuery('');
-                      setVoiceSearchFeedback(null);
-                    }}
-                    className="text-xs font-black text-blue-600 hover:underline cursor-pointer"
+                  <a
+                    href={`tel:${contact.phone}`}
+                    onClick={() => onCallContact(contact)}
+                    className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors shrink-0"
                   >
-                    {language === 'bn' ? 'সকল পরিচিতি আবার দেখুন' : 'Reset Search Filter'}
-                  </button>
+                    <Phone className="w-4 h-4" />
+                    <span>{isBn ? 'কল করুন' : 'Call'}</span>
+                  </a>
+                </div>
+              ))}
+
+              {filteredContacts.length === 0 && (
+                <div className="p-5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-center space-y-2">
+                  <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
+                    {contactSearchQuery
+                      ? (isBn ? `"${contactSearchQuery}" নামে কোনো পরিচিতি পাওয়া যায়নি।` : `No contact found for "${contactSearchQuery}".`)
+                      : (isBn ? 'এখনও কোনো পরিচিতি যোগ করা হয়নি।' : 'No contacts saved yet.')}
+                  </p>
+                  {contactSearchQuery && (
+                    <button
+                      onClick={() => {
+                        setContactSearchQuery('');
+                        setVoiceSearchFeedback(null);
+                      }}
+                      className="text-xs font-semibold text-teal-700 dark:text-teal-400 hover:underline cursor-pointer"
+                    >
+                      {isBn ? 'সকল পরিচিতি দেখুন' : 'Show All Contacts'}
+                    </button>
+                  )}
                 </div>
               )}
             </div>
-          </div>
+          </section>
         </div>
       </div>
 
+      {/* Voice Messenger Modal */}
       {showVoiceMessages && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="w-full max-w-lg h-[80vh] relative bg-white dark:bg-slate-900 rounded-3xl shadow-2xl flex flex-col">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+          <div className="w-full max-w-lg h-[80vh] relative bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col">
             <button
               onClick={() => setShowVoiceMessages(false)}
-              className="absolute -top-4 -right-4 w-10 h-10 bg-white dark:bg-slate-800 text-slate-800 dark:text-white rounded-full flex items-center justify-center shadow-xl border border-slate-200 dark:border-slate-700 z-10 cursor-pointer"
+              aria-label="Close voice messages"
+              className="absolute -top-3 -right-3 w-10 h-10 bg-white dark:bg-slate-800 text-slate-800 dark:text-white rounded-full flex items-center justify-center shadow-lg border border-slate-200 dark:border-slate-700 z-10 cursor-pointer"
             >
-              <X className="w-6 h-6" />
+              <X className="w-5 h-5" />
             </button>
-            <VoiceMessenger role="senior" language={language} />
+            <VoiceMessenger
+              role="senior"
+              language={language}
+              messages={voiceMessages}
+              onSendMessage={onSendVoiceMessage}
+              onMarkAsRead={onMarkVoiceRead}
+              onArchiveMessage={onArchiveVoiceMessage}
+              onDeleteMessage={onDeleteVoiceMessage}
+              isAuthenticated={isAuthenticated}
+              onRequireAuth={onRequireAuth}
+            />
           </div>
         </div>
       )}
     </div>
   );
 };
-

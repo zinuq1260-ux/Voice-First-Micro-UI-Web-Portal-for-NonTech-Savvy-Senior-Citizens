@@ -9,6 +9,7 @@ interface EmergencyModalProps {
   contacts: Contact[];
   voiceVolume?: number;
   speechRate?: number;
+  onTriggerSOS?: (trigger: string) => Promise<void> | void;
 }
 
 export const BD_HELPLINES = [
@@ -25,7 +26,8 @@ export const EmergencyModal: React.FC<EmergencyModalProps> = ({
   language,
   contacts,
   voiceVolume = 1.5,
-  speechRate = 1.0
+  speechRate = 1.0,
+  onTriggerSOS
 }) => {
   const [countdown, setCountdown] = useState(5);
   const [sosTriggered, setSosTriggered] = useState(false);
@@ -134,22 +136,10 @@ export const EmergencyModal: React.FC<EmergencyModalProps> = ({
     startSiren();
     speakEmergencyAnnouncement();
 
-    // Trigger backend server emergency alert
-    const token = localStorage.getItem('carevoice_token');
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-
-    fetch('/api/emergency/trigger', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ trigger: 'Senior SOS Emergency Pressed', timestamp: new Date().toISOString() })
-    })
-      .then(() => {
-        window.dispatchEvent(new CustomEvent('emergency-sos-triggered', {
-          detail: { trigger: 'Senior SOS Emergency Pressed', timestamp: new Date().toISOString() }
-        }));
-      })
-      .catch(err => console.error(err));
+    // Trigger Firestore emergency alert
+    if (onTriggerSOS) {
+      Promise.resolve(onTriggerSOS('Senior SOS Emergency Pressed')).catch(err => console.error(err));
+    }
 
     const timer = setInterval(() => {
       setCountdown(prev => {

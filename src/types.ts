@@ -6,10 +6,28 @@ export type UserRole = 'senior' | 'family';
 
 export interface User {
   id: string;
+  uid?: string;
   name: string;
   email: string;
   role: UserRole;
+  activeSpaceId?: string;
+  careLinkCode?: string;
   createdAt?: string;
+}
+
+export interface UserSettings {
+  uid: string;
+  language: Language;
+  voiceGender: VoiceGender;
+  textSize: 'low' | 'normal' | 'large' | 'xlarge' | 'ultra';
+  voiceVolume: number;
+  speechRate: number;
+  darkMode?: boolean;
+  highContrast?: boolean;
+  bengaliVoiceEnabled?: boolean;
+  familyVoiceEnabled?: boolean;
+  ttsRate?: number;
+  ttsPitch?: number;
 }
 
 export interface UserProfile {
@@ -33,6 +51,7 @@ export interface UserProfile {
 export interface Medicine {
   id: string;
   userId?: string;
+  spaceId?: string;
   name: string;
   dosage: string;
   timeSlot: 'Morning' | 'Afternoon' | 'Evening' | 'Night';
@@ -46,6 +65,7 @@ export interface Medicine {
 export interface Reminder {
   id: string;
   userId?: string;
+  spaceId?: string;
   title: string;
   titleBn: string;
   time: string;
@@ -57,6 +77,7 @@ export interface Reminder {
 export interface Contact {
   id: string;
   userId?: string;
+  spaceId?: string;
   name: string;
   relationship: string;
   relationshipBn: string;
@@ -68,6 +89,7 @@ export interface Contact {
 export interface AIMemory {
   id: string;
   userId?: string;
+  spaceId?: string;
   category: 'Health' | 'Medication' | 'Preference' | 'Doctor' | 'Family';
   fact: string;
   factBn: string;
@@ -77,6 +99,7 @@ export interface AIMemory {
 export interface EmergencyLog {
   id: string;
   userId?: string;
+  spaceId?: string;
   timestamp: string;
   trigger: string;
   status: 'ACTIVE EMERGENCY' | 'Notified' | 'Resolved' | 'Dispatched' | 'Acknowledged';
@@ -87,6 +110,7 @@ export interface EmergencyLog {
 export interface LocationRecord {
   latitude: number;
   userId?: string;
+  spaceId?: string;
   longitude: number;
   accuracy: number;
   address?: string;
@@ -107,9 +131,75 @@ export interface ChatMessage {
 export interface VoiceMessage {
   id: string;
   userId?: string;
+  spaceId?: string;
   sender: 'senior' | 'family';
   audioData: string;
   timestamp: string;
   read: boolean;
   archived?: boolean;
 }
+
+export interface MoodTrend {
+  date: string;
+  sentiment: 'Happy' | 'Neutral' | 'Sad' | 'Anxious' | 'Angry';
+  score: number;
+}
+
+export interface AdminUserRecord {
+  uid: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  activeSpaceId: string;
+  careLinkCode?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface AdminSpaceMember {
+  uid: string;
+  spaceId: string;
+  memberRole: UserRole;
+  displayName: string;
+  inviteCode: string;
+  joinedAt?: string;
+}
+
+export interface AdminSpaceBundle {
+  spaceId: string;
+  ownerUid: string;
+  seniorName: string;
+  inviteCode: string;
+  createdAt?: string;
+  medicalProfile: UserProfile | null;
+  location: LocationRecord | null;
+  members: AdminSpaceMember[];
+  medicines: Medicine[];
+  reminders: Reminder[];
+  contacts: Contact[];
+  memories: AIMemory[];
+  emergencyLogs: EmergencyLog[];
+  voiceMessages: VoiceMessage[];
+  moodTrends: MoodTrend[];
+}
+
+export interface AdminOverviewData {
+  users: AdminUserRecord[];
+  spacesById: Record<string, AdminSpaceBundle>;
+  totals: {
+    totalUsers: number;
+    seniorUsers: number;
+    familyUsers: number;
+    totalSpaces: number;
+    totalMedicines: number;
+    totalReminders: number;
+    totalContacts: number;
+    totalMemories: number;
+    totalEmergencyLogs: number;
+    activeEmergencyCount: number;
+    totalVoiceMessages: number;
+    totalMoodTrends: number;
+  };
+  fetchedAt: string;
+}
+

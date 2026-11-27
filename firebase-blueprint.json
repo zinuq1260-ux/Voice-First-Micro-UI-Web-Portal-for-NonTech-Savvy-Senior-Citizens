@@ -1,0 +1,500 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account record storing identity and active care space pointer.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["senior", "family"]
+        },
+        "activeSpaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "careLinkCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "email", "role", "activeSpaceId", "createdAt", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Per-user accessibility, voice, language, and theme preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "bn"]
+        },
+        "voiceGender": {
+          "type": "string",
+          "enum": ["female", "male"]
+        },
+        "textSize": {
+          "type": "string",
+          "enum": ["low", "normal", "large", "xlarge", "ultra"]
+        },
+        "voiceVolume": {
+          "type": "number"
+        },
+        "speechRate": {
+          "type": "number"
+        },
+        "darkMode": {
+          "type": "boolean"
+        },
+        "highContrast": {
+          "type": "boolean"
+        },
+        "bengaliVoiceEnabled": {
+          "type": "boolean"
+        },
+        "familyVoiceEnabled": {
+          "type": "boolean"
+        },
+        "ttsRate": {
+          "type": "number"
+        },
+        "ttsPitch": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "language", "voiceGender", "textSize", "voiceVolume", "speechRate", "updatedAt"]
+    },
+    "CareInvite": {
+      "title": "CareInvite",
+      "description": "Non-PII invite code document allowing authorized family members to link to a senior care space.",
+      "type": "object",
+      "properties": {
+        "inviteCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "spaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "seniorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["inviteCode", "spaceId", "ownerUid", "seniorName", "active", "createdAt", "updatedAt"]
+    },
+    "CareSpace": {
+      "title": "CareSpace",
+      "description": "Root workspace for a senior citizen and their authorized family caregivers.",
+      "type": "object",
+      "properties": {
+        "spaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "seniorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["spaceId", "ownerUid", "seniorName", "inviteCode", "createdAt", "updatedAt"]
+    },
+    "CareSpaceMember": {
+      "title": "CareSpaceMember",
+      "description": "Membership record inside a care space used as the Master Gate for all subcollections.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "spaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberRole": {
+          "type": "string",
+          "enum": ["senior", "family"]
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "spaceId", "memberRole", "displayName", "inviteCode", "joinedAt", "updatedAt"]
+    },
+    "MedicalProfile": {
+      "title": "MedicalProfile",
+      "description": "Senior citizen medical profile, blood group, allergies, doctor details, and digital health ID card.",
+      "type": "object",
+      "properties": {
+        "spaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": { "type": "string", "maxLength": 120 },
+        "age": { "type": "string", "maxLength": 20 },
+        "gender": { "type": "string", "maxLength": 40 },
+        "bloodGroup": {
+          "type": "string",
+          "enum": ["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"]
+        },
+        "phone": { "type": "string", "maxLength": 40 },
+        "emergencyPhone": { "type": "string", "maxLength": 40 },
+        "emergencyContactName": { "type": "string", "maxLength": 120 },
+        "location": { "type": "string", "maxLength": 300 },
+        "medicalConditions": { "type": "string", "maxLength": 1000 },
+        "allergies": { "type": "string", "maxLength": 500 },
+        "doctorName": { "type": "string", "maxLength": 120 },
+        "doctorPhone": { "type": "string", "maxLength": 40 },
+        "hospitalName": { "type": "string", "maxLength": 200 },
+        "avatarUrl": { "type": "string", "maxLength": 250000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["spaceId", "ownerUid", "name", "bloodGroup", "createdAt", "updatedAt"]
+    },
+    "Medicine": {
+      "title": "Medicine",
+      "description": "Medication schedule entry for the senior citizen.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "spaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "dosage": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "timeSlot": { "type": "string", "enum": ["Morning", "Afternoon", "Evening", "Night"] },
+        "time": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "instructions": { "type": "string", "maxLength": 300 },
+        "taken": { "type": "boolean" },
+        "takenAt": { "type": "string", "maxLength": 40 },
+        "color": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "spaceId", "ownerUid", "createdByUid", "name", "dosage", "timeSlot", "time", "taken", "color", "createdAt", "updatedAt"]
+    },
+    "Reminder": {
+      "title": "Reminder",
+      "description": "Daily health, hydration, exercise, or appointment reminder.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "spaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "titleBn": { "type": "string", "maxLength": 200 },
+        "time": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "type": { "type": "string", "enum": ["medicine", "water", "appointment", "exercise", "checkup"] },
+        "completed": { "type": "boolean" },
+        "date": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "spaceId", "ownerUid", "createdByUid", "title", "titleBn", "time", "type", "completed", "date", "createdAt", "updatedAt"]
+    },
+    "Contact": {
+      "title": "Contact",
+      "description": "Trusted family, doctor, or emergency speed-dial contact.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "spaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "relationship": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "relationshipBn": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "isEmergency": { "type": "boolean" },
+        "avatarBg": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "spaceId", "ownerUid", "createdByUid", "name", "relationship", "relationshipBn", "phone", "isEmergency", "avatarBg", "createdAt", "updatedAt"]
+    },
+    "AIMemory": {
+      "title": "AIMemory",
+      "description": "Long-term AI companion health fact or personal preference remembered for the senior.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "spaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["Health", "Medication", "Preference", "Doctor", "Family"] },
+        "fact": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "factBn": { "type": "string", "maxLength": 500 },
+        "timestamp": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "spaceId", "ownerUid", "createdByUid", "category", "fact", "factBn", "timestamp", "createdAt", "updatedAt"]
+    },
+    "EmergencyLog": {
+      "title": "EmergencyLog",
+      "description": "Emergency SOS trigger and acknowledgment audit record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "spaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "triggeredByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "trigger": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE EMERGENCY", "Notified", "Dispatched", "Acknowledged", "Resolved"]
+        },
+        "familyNotified": { "type": "boolean" },
+        "acknowledged": { "type": "boolean" },
+        "acknowledgedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "spaceId", "ownerUid", "triggeredByUid", "timestamp", "trigger", "status", "familyNotified", "acknowledged", "createdAt", "updatedAt"]
+    },
+    "LocationRecord": {
+      "title": "LocationRecord",
+      "description": "Senior citizen GPS safety coordinate and address snapshot.",
+      "type": "object",
+      "properties": {
+        "spaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "accuracy": { "type": "number" },
+        "address": { "type": "string", "maxLength": 400 },
+        "addressBn": { "type": "string", "maxLength": 400 },
+        "timestamp": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "batteryLevel": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["spaceId", "ownerUid", "updatedByUid", "latitude", "longitude", "accuracy", "address", "addressBn", "timestamp", "updatedAt"]
+    },
+    "VoiceMessage": {
+      "title": "VoiceMessage",
+      "description": "Asynchronous voice note exchanged between senior citizen and family caregiver.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "spaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sender": { "type": "string", "enum": ["senior", "family"] },
+        "audioData": { "type": "string", "minLength": 20, "maxLength": 750000 },
+        "timestamp": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "read": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "spaceId", "ownerUid", "senderUid", "sender", "audioData", "timestamp", "read", "archived", "createdAt", "updatedAt"]
+    },
+    "MoodTrend": {
+      "title": "MoodTrend",
+      "description": "Daily AI-analyzed mood & emotional wellbeing trend record.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "minLength": 8, "maxLength": 20, "pattern": "^[0-9\\-]+$" },
+        "spaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sentiment": { "type": "string", "enum": ["Happy", "Neutral", "Sad", "Anxious", "Angry"] },
+        "score": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "spaceId", "ownerUid", "recordedByUid", "sentiment", "score", "createdAt", "updatedAt"]
+    },
+    "AdminAccount": {
+      "title": "AdminAccount",
+      "description": "Authorized platform administrator record for CareVoice AI.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account metadata and active care space pointer."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Per-user accessibility, voice, language, and theme preferences."
+    },
+    "/careInvites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/CareInvite" },
+      "description": "Zero-PII lookup table mapping senior invite codes to careSpace IDs."
+    },
+    "/careSpaces/{spaceId}": {
+      "schema": { "$ref": "#/entities/CareSpace" },
+      "description": "Master care workspace document for a senior citizen."
+    },
+    "/careSpaces/{spaceId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/CareSpaceMember" },
+      "description": "Authorized members of a care space (Master Gate source of truth)."
+    },
+    "/careSpaces/{spaceId}/medicalProfile/{profileId}": {
+      "schema": { "$ref": "#/entities/MedicalProfile" },
+      "description": "Senior citizen medical profile and emergency health ID details."
+    },
+    "/careSpaces/{spaceId}/medicines/{medicineId}": {
+      "schema": { "$ref": "#/entities/Medicine" },
+      "description": "Senior citizen medication schedule items."
+    },
+    "/careSpaces/{spaceId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/Reminder" },
+      "description": "Senior citizen daily care reminders."
+    },
+    "/careSpaces/{spaceId}/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/Contact" },
+      "description": "Trusted family, doctor, and emergency contacts."
+    },
+    "/careSpaces/{spaceId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/AIMemory" },
+      "description": "Long-term AI companion health facts and preferences."
+    },
+    "/careSpaces/{spaceId}/emergencyLogs/{logId}": {
+      "schema": { "$ref": "#/entities/EmergencyLog" },
+      "description": "SOS emergency trigger and acknowledgment logs."
+    },
+    "/careSpaces/{spaceId}/locations/{locationId}": {
+      "schema": { "$ref": "#/entities/LocationRecord" },
+      "description": "Senior citizen live GPS safety location."
+    },
+    "/careSpaces/{spaceId}/voiceMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/VoiceMessage" },
+      "description": "Senior-family asynchronous voice notes."
+    },
+    "/careSpaces/{spaceId}/moodTrends/{trendId}": {
+      "schema": { "$ref": "#/entities/MoodTrend" },
+      "description": "Daily AI-analyzed mood & emotional wellbeing scores."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminAccount" },
+      "description": "Platform administrators authorized to inspect global user and care space metrics."
+    }
+  }
+}

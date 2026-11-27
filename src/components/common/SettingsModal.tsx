@@ -15,6 +15,8 @@ interface SettingsModalProps {
   setSpeechRate: (rate: number) => void;
   highContrast: boolean;
   setHighContrast: (hc: boolean) => void;
+  darkMode?: boolean;
+  setDarkMode?: (dark: boolean) => void;
   voiceGender: VoiceGender;
   setVoiceGender: (gender: VoiceGender) => void;
 }
@@ -32,6 +34,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   setSpeechRate,
   highContrast,
   setHighContrast,
+  darkMode = false,
+  setDarkMode,
   voiceGender,
   setVoiceGender
 }) => {
@@ -435,7 +439,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </div>
 
-          {/* SECTION 3: DISPLAY CONTRAST & LANGUAGE */}
+          {/* SECTION 3: DISPLAY CONTRAST, THEME & LANGUAGE */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             
             {/* High Contrast Toggle */}
@@ -459,8 +463,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </button>
             </div>
 
+            {/* Dark Mode Toggle */}
+            {setDarkMode && (
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <Moon className="w-5 h-5 text-indigo-500" />
+                  <div>
+                    <h5 className="text-sm font-bold">{language === 'bn' ? 'ডার্ক থিম (Dark Mode)' : 'Dark Theme'}</h5>
+                    <p className="text-[11px] text-slate-500">{language === 'bn' ? 'চোখের আরামের জন্য গাঢ় থিম' : 'Low-glare dark interface'}</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setDarkMode(!darkMode)}
+                  className={`w-12 h-7 rounded-full p-1 transition-colors cursor-pointer ${
+                    darkMode ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-600'
+                  }`}
+                >
+                  <div className={`w-5 h-5 rounded-full bg-white transition-transform ${
+                    darkMode ? 'translate-x-5' : 'translate-x-0'
+                  }`} />
+                </button>
+              </div>
+            )}
+
             {/* Language Selection */}
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex items-center justify-between sm:col-span-2">
               <div className="flex items-center gap-3">
                 <Globe className="w-5 h-5 text-teal-600" />
                 <div>
@@ -470,7 +497,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
               <button
                 onClick={() => setLanguage(language === 'en' ? 'bn' : 'en')}
-                className="px-3 py-1.5 rounded-xl bg-teal-600 text-white text-xs font-bold shadow hover:bg-teal-700 cursor-pointer"
+                className="px-3.5 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold shadow-xs hover:bg-teal-700 cursor-pointer"
               >
                 {language === 'en' ? 'বাংলা করুন' : 'English'}
               </button>

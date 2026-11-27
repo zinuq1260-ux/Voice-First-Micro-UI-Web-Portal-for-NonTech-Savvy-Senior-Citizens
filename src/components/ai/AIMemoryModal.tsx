@@ -1,46 +1,45 @@
-import React, { useState, useEffect } from 'react';
-import { Sparkles, X, Plus, Trash2, Brain, Shield } from 'lucide-react';
+import React, { useState } from 'react';
+import { X, Plus, Trash2, Brain } from 'lucide-react';
 import { AIMemory, Language } from '../../types';
 
 interface AIMemoryModalProps {
   isOpen: boolean;
   onClose: () => void;
   language: Language;
+  memories?: AIMemory[];
+  onAddMemory?: (mem: Pick<AIMemory, 'category' | 'fact' | 'factBn'>) => Promise<void> | void;
+  onDeleteMemory?: (id: string) => Promise<void> | void;
+  isAuthenticated?: boolean;
+  onRequireAuth?: () => void;
 }
 
 export const AIMemoryModal: React.FC<AIMemoryModalProps> = ({
   isOpen,
   onClose,
-  language
+  language,
+  memories = [],
+  onAddMemory,
+  onDeleteMemory,
+  isAuthenticated = false,
+  onRequireAuth
 }) => {
-  const [memories, setMemories] = useState<AIMemory[]>([]);
   const [showAdd, setShowAdd] = useState(false);
   const [category, setCategory] = useState<'Health' | 'Medication' | 'Preference' | 'Doctor' | 'Family'>('Health');
   const [fact, setFact] = useState('');
   const [factBn, setFactBn] = useState('');
 
-  useEffect(() => {
-    if (isOpen) {
-      const token = localStorage.getItem('carevoice_token');
-      fetch('/api/memories', { headers: token ? { 'Authorization': `Bearer ${token}` } : {} })
-        .then(res => res.json())
-        .then(data => setMemories(data))
-        .catch(err => console.error(err));
-    }
-  }, [isOpen]);
-
   const handleAddMemory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!fact) return;
+    if (!isAuthenticated) {
+      if (onRequireAuth) onRequireAuth();
+      return;
+    }
 
     try {
-      const res = await fetch('/api/memories', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(localStorage.getItem('carevoice_token') ? { 'Authorization': `Bearer ${localStorage.getItem('carevoice_token')}` } : {}) },
-        body: JSON.stringify({ category, fact, factBn: factBn || fact })
-      });
-      const newMem = await res.json();
-      setMemories(prev => [...prev, newMem]);
+      if (onAddMemory) {
+        await onAddMemory({ category, fact, factBn: factBn || fact });
+      }
       setFact('');
       setFactBn('');
       setShowAdd(false);
@@ -50,13 +49,14 @@ export const AIMemoryModal: React.FC<AIMemoryModalProps> = ({
   };
 
   const handleDelete = async (id: string) => {
+    if (!isAuthenticated) {
+      if (onRequireAuth) onRequireAuth();
+      return;
+    }
     try {
-      const token = localStorage.getItem('carevoice_token');
-      await fetch(`/api/memories/${id}`, { 
-        method: 'DELETE',
-        headers: token ? { 'Authorization': `Bearer ${token}` } : {}
-      });
-      setMemories(prev => prev.filter(m => m.id !== id));
+      if (onDeleteMemory) {
+        await onDeleteMemory(id);
+      }
     } catch (err) {
       console.error(err);
     }
@@ -67,7 +67,6 @@ export const AIMemoryModal: React.FC<AIMemoryModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="bg-white dark:bg-slate-900 w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col max-h-[85vh] overflow-hidden animate-in fade-in zoom-in duration-200">
-        
         {/* Header */}
         <div className="p-6 bg-gradient-to-r from-amber-600 to-orange-600 text-white flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -85,7 +84,7 @@ export const AIMemoryModal: React.FC<AIMemoryModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white transition-colors"
+            className="p-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
           >
             <X className="w-6 h-6" />
           </button>
@@ -93,16 +92,32 @@ export const AIMemoryModal: React.FC<AIMemoryModalProps> = ({
 
         {/* Content */}
         <div className="p-6 flex-1 overflow-y-auto space-y-4">
+          {!isAuthenticated && (
+            <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex items-center justify-between gap-3">
+              <p className="text-xs font-bold text-amber-800 dark:text-amber-300">
+                {language === 'bn' ? 'স্মৃতি ক্লাউডে সংরক্ষণ করতে গুগল দিয়ে সাইন-ইন করুন।' : 'Sign in with Google to save and sync AI memories.'}
+              </p>
+              {onRequireAuth && (
+                <button
+                  onClick={onRequireAuth}
+                  className="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold shrink-0 cursor-pointer"
+                >
+                  {language === 'bn' ? 'সাইন-ইন' : 'Sign In'}
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="flex items-center justify-between">
             <p className="text-sm text-slate-500">
               {language === 'bn' ? 'আপনি যেকোনো সময় এই স্মৃতি দেখতে বা মুছে ফেলতে পারেন।' : 'You can view, add or delete what CareVoice AI remembers about you.'}
             </p>
             <button
               onClick={() => setShowAdd(!showAdd)}
-              className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm flex items-center gap-1.5 shadow"
+              className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm flex items-center gap-1.5 shadow cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>Add Memory</span>
+              <span>{language === 'bn' ? 'যোগ করুন' : 'Add Memory'}</span>
             </button>
           </div>
 
@@ -141,13 +156,13 @@ export const AIMemoryModal: React.FC<AIMemoryModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowAdd(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-200 text-slate-700 dark:bg-slate-600 dark:text-white font-bold"
+                  className="px-4 py-2 rounded-xl bg-slate-200 text-slate-700 dark:bg-slate-600 dark:text-white font-bold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2 rounded-xl bg-amber-600 text-white font-bold"
+                  className="px-6 py-2 rounded-xl bg-amber-600 text-white font-bold cursor-pointer"
                 >
                   Save Fact
                 </button>
@@ -156,39 +171,43 @@ export const AIMemoryModal: React.FC<AIMemoryModalProps> = ({
           )}
 
           <div className="space-y-3">
-            {memories.map(mem => (
-              <div key={mem.id} className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">
-                      {mem.category}
-                    </span>
-                    <span className="text-xs text-slate-400">{mem.timestamp}</span>
-                  </div>
-                  <p className="font-bold text-slate-800 dark:text-white text-base mt-1">{mem.fact}</p>
-                  {mem.factBn && <p className="text-xs text-slate-500 dark:text-slate-400">{mem.factBn}</p>}
-                </div>
-                <button
-                  onClick={() => handleDelete(mem.id)}
-                  className="p-2 rounded-xl bg-red-100 hover:bg-red-200 text-red-700 transition-colors"
-                >
-                  <Trash2 className="w-5 h-5" />
-                </button>
+            {memories.length === 0 ? (
+              <div className="p-8 text-center text-sm text-slate-400">
+                {language === 'bn' ? 'এখনো কোনো মেমোরি যোগ করা হয়নি।' : 'No saved memories yet.'}
               </div>
-            ))}
+            ) : (
+              memories.map(mem => (
+                <div key={mem.id} className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">
+                        {mem.category}
+                      </span>
+                      <span className="text-xs text-slate-400">{mem.timestamp}</span>
+                    </div>
+                    <p className="font-bold text-slate-800 dark:text-white text-base mt-1">{mem.fact}</p>
+                    {mem.factBn && <p className="text-xs text-slate-500 dark:text-slate-400">{mem.factBn}</p>}
+                  </div>
+                  <button
+                    onClick={() => handleDelete(mem.id)}
+                    className="p-2 rounded-xl bg-red-100 hover:bg-red-200 text-red-700 transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-5 h-5" />
+                  </button>
+                </div>
+              ))
+            )}
           </div>
-
         </div>
 
         <div className="p-4 bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex justify-end">
           <button
             onClick={onClose}
-            className="px-6 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 dark:bg-slate-800 dark:text-slate-200 font-bold"
+            className="px-6 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 dark:bg-slate-800 dark:text-slate-200 font-bold cursor-pointer"
           >
             Close
           </button>
         </div>
-
       </div>
     </div>
   );

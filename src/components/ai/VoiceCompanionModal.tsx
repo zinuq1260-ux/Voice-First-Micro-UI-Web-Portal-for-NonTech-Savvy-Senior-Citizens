@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Mic, MicOff, Volume2, Send, Sparkles, Heart, Bot, User, Radio, Activity, Zap, Phone, PhoneCall } from 'lucide-react';
-import { ChatMessage, Language, Contact, VoiceGender, Medicine, Reminder } from '../../types';
+import { ChatMessage, Language, Contact, VoiceGender, Medicine, Reminder, AIMemory, MoodTrend } from '../../types';
 
 interface VoiceCompanionModalProps {
   isOpen: boolean;
@@ -9,6 +9,8 @@ interface VoiceCompanionModalProps {
   contacts?: Contact[];
   medicines?: Medicine[];
   reminders?: Reminder[];
+  memories?: AIMemory[];
+  onSaveMood?: (sentiment: MoodTrend['sentiment'], score: number) => Promise<void> | void;
   voiceVolume?: number;
   speechRate?: number;
   textSize?: 'low' | 'normal' | 'large' | 'xlarge' | 'ultra';
@@ -22,6 +24,8 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
   contacts = [],
   medicines = [],
   reminders = [],
+  memories = [],
+  onSaveMood,
   voiceVolume = 1.5,
   speechRate = 1.0,
   textSize = 'large',
@@ -51,44 +55,97 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
   const [liveStreaming, setLiveStreaming] = useState(false);
   const [liveSpeaking, setLiveSpeaking] = useState(false);
   const [liveError, setLiveError] = useState<string | null>(null);
+  const [audioNeedsUnlock, setAudioNeedsUnlock] = useState(false);
+  const [liveTranscript, setLiveTranscript] = useState<string>('');
+  const [liveUserTranscript, setLiveUserTranscript] = useState<string>('');
 
   // WebSocket & Audio Refs
   const wsRef = useRef<WebSocket | null>(null);
   const inputCtxRef = useRef<AudioContext | null>(null);
   const outputCtxRef = useRef<AudioContext | null>(null);
   const nextStartTimeRef = useRef<number>(0);
+  const activeSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
+  const gainNodeRef = useRef<GainNode | null>(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  const stopAllLivePlayback = () => {
+    activeSourcesRef.current.forEach((src) => {
+      try {
+        src.onended = null;
+        src.stop();
+        src.disconnect();
+      } catch {
+        // Ignore already-stopped nodes
+      }
+    });
+    activeSourcesRef.current = [];
+    if (outputCtxRef.current) {
+      nextStartTimeRef.current = outputCtxRef.current.currentTime;
+    } else {
+      nextStartTimeRef.current = 0;
+    }
+    setLiveSpeaking(false);
+  };
+
   // Clean up Live API resources
   const stopLiveSession = () => {
+    stopAllLivePlayback();
     if (processorRef.current) {
+      processorRef.current.onaudioprocess = null;
       processorRef.current.disconnect();
       processorRef.current = null;
+    }
+    if (gainNodeRef.current) {
+      gainNodeRef.current.disconnect();
+      gainNodeRef.current = null;
     }
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach(track => track.stop());
       mediaStreamRef.current = null;
     }
     if (inputCtxRef.current) {
-      inputCtxRef.current.close();
+      inputCtxRef.current.close().catch(() => {});
       inputCtxRef.current = null;
     }
     if (outputCtxRef.current) {
-      outputCtxRef.current.close();
+      outputCtxRef.current.close().catch(() => {});
       outputCtxRef.current = null;
     }
     if (wsRef.current) {
+      wsRef.current.onopen = null;
+      wsRef.current.onmessage = null;
+      wsRef.current.onerror = null;
+      wsRef.current.onclose = null;
       wsRef.current.close();
       wsRef.current = null;
     }
+    nextStartTimeRef.current = 0;
     setLiveConnected(false);
     setLiveStreaming(false);
     setLiveSpeaking(false);
+    setAudioNeedsUnlock(false);
+  };
+
+  // Resample Float32 audio from hardware sampleRate to 16000Hz if needed
+  const resampleTo16kHz = (inputData: Float32Array, sourceSampleRate: number): Float32Array => {
+    if (sourceSampleRate === 16000) return inputData;
+    const ratio = sourceSampleRate / 16000;
+    const newLength = Math.max(1, Math.round(inputData.length / ratio));
+    const result = new Float32Array(newLength);
+    for (let i = 0; i < newLength; i++) {
+      const pos = i * ratio;
+      const idx = Math.floor(pos);
+      const frac = pos - idx;
+      const s0 = inputData[idx] ?? 0;
+      const s1 = inputData[Math.min(idx + 1, inputData.length - 1)] ?? s0;
+      result[i] = s0 + (s1 - s0) * frac;
+    }
+    return result;
   };
 
   // Convert Float32Array to 16-bit PCM little-endian Base64
@@ -107,16 +164,26 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
     return btoa(binary);
   };
 
+  const ensureOutputAudioResumed = async () => {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!outputCtxRef.current || outputCtxRef.current.state === 'closed') {
+      outputCtxRef.current = new AudioCtx({ sampleRate: 24000 });
+    }
+    if (outputCtxRef.current.state === 'suspended') {
+      try {
+        await outputCtxRef.current.resume();
+      } catch {
+        // Browsers may require direct click gesture
+      }
+    }
+    setAudioNeedsUnlock(outputCtxRef.current.state === 'suspended');
+    return outputCtxRef.current;
+  };
+
   // Playback received 24kHz PCM chunk
-  const playLiveAudioChunk = (base64PCM: string) => {
+  const playLiveAudioChunk = async (base64PCM: string) => {
     try {
-      if (!outputCtxRef.current) {
-        outputCtxRef.current = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 24000 });
-      }
-      const audioCtx = outputCtxRef.current;
-      if (audioCtx.state === 'suspended') {
-        audioCtx.resume();
-      }
+      const audioCtx = await ensureOutputAudioResumed();
 
       const binary = atob(base64PCM);
       const bytes = new Uint8Array(binary.length);
@@ -124,7 +191,9 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
         bytes[i] = binary.charCodeAt(i);
       }
       const view = new DataView(bytes.buffer);
-      const numSamples = bytes.length / 2;
+      const numSamples = Math.floor(bytes.length / 2);
+      if (numSamples === 0) return;
+
       const float32Array = new Float32Array(numSamples);
       for (let i = 0; i < numSamples; i++) {
         const int16 = view.getInt16(i * 2, true);
@@ -139,22 +208,26 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
 
       // Create GainNode to boost audio volume for hearing-impaired seniors
       const gainNode = audioCtx.createGain();
-      gainNode.gain.setValueAtTime(voiceVolume, audioCtx.currentTime);
+      gainNode.gain.setValueAtTime(Math.max(0.1, Math.min(2.0, voiceVolume)), audioCtx.currentTime);
 
       source.connect(gainNode);
       gainNode.connect(audioCtx.destination);
 
       const now = audioCtx.currentTime;
-      const startTime = Math.max(now, nextStartTimeRef.current);
-      source.start(startTime);
+      const startTime = Math.max(now + 0.01, nextStartTimeRef.current);
       nextStartTimeRef.current = startTime + audioBuffer.duration;
 
+      activeSourcesRef.current.push(source);
       setLiveSpeaking(true);
-      setTimeout(() => {
-        if (audioCtx.currentTime >= nextStartTimeRef.current - 0.1) {
+
+      source.onended = () => {
+        activeSourcesRef.current = activeSourcesRef.current.filter(s => s !== source);
+        if (activeSourcesRef.current.length === 0) {
           setLiveSpeaking(false);
         }
-      }, audioBuffer.duration * 1000);
+      };
+
+      source.start(startTime);
     } catch (err) {
       console.error("Error playing live audio chunk:", err);
     }
@@ -164,17 +237,28 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
   const startLiveSession = async () => {
     stopLiveSession();
     setLiveError(null);
+    setLiveTranscript('');
+    setLiveUserTranscript('');
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const token = localStorage.getItem('carevoice_token');
-    const wsUrl = `${protocol}//${window.location.host}/api/live-ws?token=${token || ''}`;
+    const wsUrl = `${protocol}//${window.location.host}/api/live-ws?token=${encodeURIComponent(token || '')}&language=${encodeURIComponent(language)}&voiceGender=${encodeURIComponent(voiceGender)}`;
 
     try {
+      // 0. Initialize 24kHz Output AudioContext right away so playback is ready
+      await ensureOutputAudioResumed();
+
       // 1. Request microphone permission first
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         throw new Error(language === 'bn' ? 'আপনার ব্রাউজারে মাইক্রোফোন সাপোর্ট নেই।' : 'Microphone audio recording is not supported on this browser.');
       }
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        }
+      });
       mediaStreamRef.current = stream;
 
       // 2. Create WebSocket connection
@@ -183,8 +267,16 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
 
       ws.onopen = () => {
         setLiveConnected(true);
-        // Send initial voice configuration to server
-        ws.send(JSON.stringify({ type: 'config', voiceGender, language }));
+        // Send initial voice configuration and user context to server
+        ws.send(JSON.stringify({
+          type: 'config',
+          voiceGender,
+          language,
+          medicines: medicines.slice(0, 20),
+          reminders: reminders.slice(0, 20),
+          contacts: contacts.slice(0, 20),
+          memories: memories.slice(0, 15)
+        }));
       };
 
       ws.onmessage = (event) => {
@@ -196,11 +288,20 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
           if (data.audio) {
             playLiveAudioChunk(data.audio);
           }
+          if (data.outputTranscript) {
+            setLiveTranscript(prev => (prev ? `${prev}${data.outputTranscript}` : data.outputTranscript));
+          }
+          if (data.inputTranscript) {
+            setLiveUserTranscript(data.inputTranscript);
+            setLiveTranscript('');
+          }
           if (data.interrupted) {
-            setLiveSpeaking(false);
-            if (outputCtxRef.current) {
-              nextStartTimeRef.current = outputCtxRef.current.currentTime;
-            }
+            stopAllLivePlayback();
+          }
+          if (data.moodLogged && onSaveMood) {
+            Promise.resolve(
+              onSaveMood(data.moodLogged.sentiment || 'Neutral', Number(data.moodLogged.score) || 50)
+            ).catch(err => console.error('Failed to persist live mood:', err));
           }
           if (data.error) {
             setLiveError(data.error);
@@ -220,24 +321,35 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
         setLiveStreaming(false);
       };
 
-      // 3. Audio context processor setup
-      const inputCtx = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 16000 });
+      // 3. Audio context processor setup (16kHz target PCM)
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const inputCtx = new AudioCtx({ sampleRate: 16000 });
+      if (inputCtx.state === 'suspended') {
+        await inputCtx.resume().catch(() => {});
+      }
       inputCtxRef.current = inputCtx;
 
       const source = inputCtx.createMediaStreamSource(stream);
       const processor = inputCtx.createScriptProcessor(4096, 1, 1);
       processorRef.current = processor;
 
+      // Zero-gain node prevents local mic loopback while keeping ScriptProcessor active
+      const silentGain = inputCtx.createGain();
+      silentGain.gain.value = 0;
+      gainNodeRef.current = silentGain;
+
       processor.onaudioprocess = (e) => {
         if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-          const inputData = e.inputBuffer.getChannelData(0);
-          const pcmBase64 = float32ToPCM16Base64(inputData);
+          const rawInput = e.inputBuffer.getChannelData(0);
+          const resampled = resampleTo16kHz(rawInput, inputCtx.sampleRate);
+          const pcmBase64 = float32ToPCM16Base64(resampled);
           wsRef.current.send(JSON.stringify({ audio: pcmBase64 }));
         }
       };
 
       source.connect(processor);
-      processor.connect(inputCtx.destination);
+      processor.connect(silentGain);
+      silentGain.connect(inputCtx.destination);
       setLiveStreaming(true);
 
     } catch (err: any) {
@@ -325,16 +437,17 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
   };
 
   useEffect(() => {
-    if (isOpen) {
-      if (activeTab === 'live') {
-        startLiveSession();
-      }
+    if (isOpen && activeTab === 'live') {
+      startLiveSession();
     } else {
       stopLiveSession();
-      if ('speechSynthesis' in window) {
+      if (!isOpen && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
     }
+    return () => {
+      stopLiveSession();
+    };
   }, [isOpen, activeTab]);
 
   const checkForPhoneCall = (text: string, userQuery?: string) => {
@@ -517,49 +630,50 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
     // Mood tracking for text interactions
     if (query) {
       try {
-        const token = localStorage.getItem('carevoice_token');
         fetch('/api/mood/analyze', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-          },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ text: query })
-        }).catch(err => console.error("Mood analysis failed:", err));
-      } catch(e) {}
+        })
+          .then(r => (r.ok ? r.json() : null))
+          .then(resData => {
+            if (resData?.success && resData?.mood && onSaveMood) {
+              return onSaveMood(resData.mood.sentiment, resData.mood.score);
+            }
+          })
+          .catch(err => console.error('Mood analysis failed:', err));
+      } catch (e) {}
     }
 
     // Immediate check on user query for quick response
     const quickCall = checkForPhoneCall(query, query);
     if (quickCall) {
       setActivePhoneCall(quickCall);
-      const annText = language === 'bn' 
+      const annText = language === 'bn'
         ? `${quickCall.name}-কে কল দেয়ার জন্য নম্বর স্ক্রিনে দেখানো হয়েছে: ${quickCall.phone}`
         : `Showing phone number for ${quickCall.name} on screen: ${quickCall.phone}`;
       speakAIResponse(annText);
     }
 
     try {
-      const token = localStorage.getItem('carevoice_token');
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
       const res = await fetch('/api/chat', {
         method: 'POST',
-        headers,
-        body: JSON.stringify({ 
-          message: query, 
-          language, 
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: query,
+          language,
           history: messages,
           medicines,
           reminders,
           contacts,
+          memories,
           voiceGender
         })
       });
       const data = await res.json();
+      if (!res.ok || data.error) {
+        throw new Error(data.error || `Server error (${res.status})`);
+      }
       const aiReply = data.reply || "I am listening and here for you.";
 
       const aiMsg: ChatMessage = {
@@ -579,12 +693,12 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
         setActivePhoneCall(detectedCall);
       }
 
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
       const errorMsg: ChatMessage = {
         id: (Date.now() + 1).toString(),
         sender: 'ai',
-        text: language === 'bn' ? 'সংযোগ করতে সমস্যা হচ্ছে। আবার চেষ্টা করুন।' : 'Connection error. Please try again.',
+        text: err?.message || (language === 'bn' ? 'সংযোগ করতে সমস্যা হচ্ছে। আবার চেষ্টা করুন।' : 'Connection error. Please try again.'),
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         language
       };
@@ -617,7 +731,7 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
               </div>
               <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-semibold flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span>{language === 'bn' ? 'কেয়ারভয়েস সুপার-এআই লাইভ অ্যাসিস্ট্যান্ট' : 'CareVoice Super-AI Live Assistant'}</span>
+                <span>{language === 'bn' ? 'কেয়ারভয়েস লাইভ অ্যাসিস্ট্যান্ট' : 'CareVoice Live Assistant'}</span>
               </p>
             </div>
           </div>
@@ -659,7 +773,7 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
           </button>
         </div>
 
-        {/* GIANT HIGH-VISIBILITY ONE-TAP CALL CARD */}
+        {/* Quick Dial Banner */}
         {activePhoneCall && (
           <div className="p-6 bg-gradient-to-r from-emerald-700 via-teal-700 to-emerald-800 text-white border-b-8 border-amber-400 shadow-2xl animate-in slide-in-from-top duration-300 relative z-30">
             <button
@@ -717,8 +831,8 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
                 <span className={`w-2 h-2 sm:w-3 sm:h-3 rounded-full ${liveConnected ? 'bg-emerald-400 animate-ping' : 'bg-amber-400'}`} />
                 <span className="font-bold text-slate-200 text-center sm:text-left">
                   {liveConnected 
-                    ? (language === 'bn' ? 'সুপার-এআই সেবক সংযুক্ত' : 'CareVoice Super-AI Connected') 
-                    : (language === 'bn' ? 'সংযুক্ত হচ্ছে...' : 'Connecting to Super-AI...')}
+                    ? (language === 'bn' ? 'কেয়ারভয়েস লাইভ সংযুক্ত' : 'CareVoice Live Connected') 
+                    : (language === 'bn' ? 'সংযুক্ত হচ্ছে...' : 'Connecting to Live Voice...')}
                 </span>
               </div>
               <div className="flex items-center gap-1.5 sm:gap-2 text-teal-300 font-bold w-full sm:w-auto justify-center sm:justify-end">
@@ -750,6 +864,22 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
               </div>
             )}
 
+            {audioNeedsUnlock && !liveError && (
+              <div className="w-full mt-2 p-3 rounded-2xl bg-amber-500/20 border border-amber-400/60 text-amber-100 text-xs sm:text-sm font-bold flex items-center justify-between gap-3 z-20">
+                <span>
+                  {language === 'bn'
+                    ? 'ব্রাউজার অডিও ব্লক করেছে। এআই-এর কথা শুনতে বাটনে চাপ দিন।'
+                    : 'Browser paused audio playback. Tap to enable Live AI voice.'}
+                </span>
+                <button
+                  onClick={() => ensureOutputAudioResumed()}
+                  className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer shrink-0"
+                >
+                  {language === 'bn' ? '🔊 সাউন্ড চালু করুন' : '🔊 Enable Sound'}
+                </button>
+              </div>
+            )}
+
             {/* Central Animated Orb Visualizer */}
             <div className="my-auto py-2 flex flex-col items-center justify-center text-center relative z-10">
               <div className="relative flex items-center justify-center w-44 h-44 sm:w-56 sm:h-56">
@@ -757,12 +887,12 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
                 <div className={`absolute inset-0 rounded-full bg-teal-500/10 blur-xl transition-opacity duration-1000 ${liveSpeaking ? 'opacity-100 scale-150' : liveStreaming ? 'opacity-50 scale-110' : 'opacity-0 scale-90'}`} />
                 <div className={`absolute inset-4 rounded-full bg-emerald-500/20 blur-lg transition-transform duration-700 ${liveSpeaking ? 'scale-125' : liveStreaming ? 'scale-110 animate-pulse' : 'scale-90'}`} />
                 
-                {/* 3D-like Central Button */}
+                {/* Central Voice Button */}
                 <button
-                  onClick={() => {
+                  onClick={async () => {
+                    await ensureOutputAudioResumed();
                     if (liveStreaming) {
                       stopLiveSession();
-                      onClose();
                     } else {
                       startLiveSession();
                     }
@@ -800,7 +930,7 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
                 </button>
               </div>
 
-              <div className="mt-4 space-y-1 relative z-10">
+              <div className="mt-4 space-y-1.5 relative z-10 max-w-md px-2">
                 <h4 className={`text-lg sm:text-xl font-bold tracking-tight transition-colors duration-500 ${
                   liveSpeaking ? 'text-teal-300' : liveStreaming ? 'text-white' : 'text-slate-400'
                 }`}>
@@ -815,6 +945,22 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
                     ? 'আপনার এআই সেবকের সাথে রিয়েল-টাইমে স্বাভাবিকভাবে কথা বলুন।' 
                     : 'Converse naturally in real-time with your AI Care Companion.'}
                 </p>
+                {(liveUserTranscript || liveTranscript) && (
+                  <div className="mt-2 p-2.5 rounded-xl bg-slate-800/80 border border-slate-700/80 text-xs space-y-1 text-left">
+                    {liveUserTranscript && (
+                      <p className="text-slate-300">
+                        <span className="font-bold text-amber-300">{language === 'bn' ? 'আপনি: ' : 'You: '}</span>
+                        {liveUserTranscript}
+                      </p>
+                    )}
+                    {liveTranscript && (
+                      <p className="text-teal-200">
+                        <span className="font-bold text-emerald-400">{language === 'bn' ? 'কেয়ারভয়েস: ' : 'CareVoice: '}</span>
+                        {liveTranscript}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -854,10 +1000,29 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
                 </button>
               </div>
 
-              <div className="flex items-center justify-center gap-4">
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <button
+                  onClick={async () => {
+                    await ensureOutputAudioResumed();
+                    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+                      setLiveTranscript('');
+                      wsRef.current.send(JSON.stringify({
+                        text: language === 'bn'
+                          ? 'সালাম! আজকের অবস্থা আর ওষুধের খোঁজ নিয়ে একটি সংক্ষিপ্ত কথা বলুন।'
+                          : 'Hello! Please greet me warmly and ask how I am feeling today.'
+                      }));
+                    } else {
+                      startLiveSession();
+                    }
+                  }}
+                  className="px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg flex items-center gap-2 transition-transform active:scale-95 cursor-pointer"
+                >
+                  <Volume2 className="w-4 h-4" />
+                  <span>{language === 'bn' ? 'এআই-কে কথা বলতে বলুন' : 'Ask AI to Speak'}</span>
+                </button>
                 <button
                   onClick={startLiveSession}
-                  className="px-6 py-2.5 rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-sm shadow-lg flex items-center gap-2 transition-transform active:scale-95 cursor-pointer"
+                  className="px-5 py-2.5 rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-sm shadow-lg flex items-center gap-2 transition-transform active:scale-95 cursor-pointer"
                 >
                   <Radio className="w-4 h-4" />
                   <span>{language === 'bn' ? 'পুনরায় সংযোগ' : 'Reconnect Live Stream'}</span>
