@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Mic, MicOff, Volume2, Send, Sparkles, Heart, Bot, User, Radio, Activity, Zap, Phone, PhoneCall } from 'lucide-react';
+import { X, Mic, MicOff, Volume2, Send, Sparkles, Heart, Bot, User, Radio, Activity, Zap, Phone, PhoneCall, AlertTriangle, RotateCw, MessageSquare, Pill, Clock } from 'lucide-react';
 import { ChatMessage, Language, Contact, VoiceGender, Medicine, Reminder, AIMemory, MoodTrend } from '../../types';
 
 interface VoiceCompanionModalProps {
@@ -360,8 +360,8 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
       if (errName === 'NotAllowedError' || fullErr.includes('permission') || fullErr.includes('denied') || fullErr.includes('notallowed')) {
         console.warn("Microphone permission was denied or is not available:", err);
         setLiveError(language === 'bn' 
-          ? 'মাইক্রোফোনের অনুমতি বাতিল করা হয়েছে (Permission Denied)। অনুগ্রহ করে ব্রাউজারের লক (🔒) আইকনে ক্লিক করে মাইক্রোফোনের অনুমতি দিন।' 
-          : "Microphone permission was denied. Please allow microphone access in your browser settings (click lock icon 🔒 in address bar).");
+          ? 'মাইক্রোফোনের অনুমতি বাতিল করা হয়েছে (Permission Denied)। অনুগ্রহ করে ব্রাউজারের অ্যাড্রেস বারের লক আইকনে ক্লিক করে মাইক্রোফোনের অনুমতি দিন।' 
+          : "Microphone permission was denied. Please allow microphone access in your browser settings (click the lock icon in the address bar).");
       } else {
         console.error("Failed to start Live API session:", err);
         setLiveError(errMsg || "Microphone access or Live API connection failed.");
@@ -758,7 +758,7 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
             }`}
           >
             <Radio className="w-3 h-3 sm:w-4 sm:h-4 animate-pulse text-amber-300" />
-            <span>{language === 'bn' ? '🎙️ রিয়েল-টাইম লাইভ ভয়েস' : '🎙️ Live Voice API (Realtime)'}</span>
+            <span>{language === 'bn' ? 'রিয়েল-টাইম লাইভ ভয়েস' : 'Live Voice (Realtime)'}</span>
           </button>
           <button
             onClick={() => setActiveTab('chat')}
@@ -769,7 +769,7 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
             }`}
           >
             <Bot className="w-3 h-3 sm:w-4 sm:h-4" />
-            <span>{language === 'bn' ? '💬 চ্যাট ও মেমোরি' : '💬 Text & Voice Chat'}</span>
+            <span>{language === 'bn' ? 'চ্যাট ও মেমোরি' : 'Text & Voice Chat'}</span>
           </button>
         </div>
 
@@ -792,7 +792,7 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow">
-                      {language === 'bn' ? '🚨 নম্বর প্রস্তুত | ডায়াল করুন' : '🚨 NUMBER READY TO DIAL'}
+                      {language === 'bn' ? 'নম্বর প্রস্তুত | ডায়াল করুন' : 'NUMBER READY TO DIAL'}
                     </span>
                   </div>
                   <h4 className="text-2xl sm:text-3xl font-black text-white mt-1">
@@ -812,7 +812,7 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
                 className="w-full md:w-auto px-8 py-4 sm:py-5 rounded-2xl bg-amber-400 hover:bg-amber-300 active:bg-amber-500 text-slate-950 font-black text-xl sm:text-3xl shadow-2xl flex items-center justify-center gap-3 transition-transform hover:scale-105 active:scale-95 cursor-pointer border-4 border-white shrink-0 animate-pulse"
               >
                 <Phone className="w-8 h-8 sm:w-10 sm:h-10 text-slate-950 animate-bounce" />
-                <span>{language === 'bn' ? '📞 চাপ দিয়ে কল করুন' : '📞 TAP TO DIAL NOW'}</span>
+                <span>{language === 'bn' ? 'চাপ দিয়ে কল করুন' : 'TAP TO DIAL NOW'}</span>
               </a>
             </div>
           </div>
@@ -844,21 +844,23 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
             {liveError && (
               <div className="w-full mt-2 p-3 sm:p-4 rounded-2xl bg-red-950/90 border-2 border-red-800 text-red-100 text-xs sm:text-sm font-bold flex flex-col sm:flex-row items-center justify-between gap-3 shadow-lg z-20">
                 <div className="flex items-center gap-2 text-center sm:text-left">
-                  <span className="text-base">⚠️</span>
+                  <AlertTriangle className="w-5 h-5 text-amber-300 shrink-0" />
                   <span>{liveError}</span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     onClick={() => startLiveSession()}
-                    className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 font-black text-xs transition-colors cursor-pointer shadow"
+                    className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 font-black text-xs transition-colors cursor-pointer shadow inline-flex items-center gap-1.5"
                   >
-                    {language === 'bn' ? '🔄 অনুমতি আবার দিন' : '🔄 Grant / Retry'}
+                    <RotateCw className="w-3.5 h-3.5" />
+                    <span>{language === 'bn' ? 'অনুমতি আবার দিন' : 'Grant / Retry'}</span>
                   </button>
                   <button
                     onClick={() => setActiveTab('chat')}
-                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-teal-300 font-bold text-xs transition-colors cursor-pointer border border-slate-700"
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-teal-300 font-bold text-xs transition-colors cursor-pointer border border-slate-700 inline-flex items-center gap-1.5"
                   >
-                    {language === 'bn' ? '💬 চ্যাট ব্যবহার করুন' : '💬 Use Text Chat'}
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>{language === 'bn' ? 'চ্যাট ব্যবহার করুন' : 'Use Text Chat'}</span>
                   </button>
                 </div>
               </div>
@@ -873,9 +875,10 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
                 </span>
                 <button
                   onClick={() => ensureOutputAudioResumed()}
-                  className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer shrink-0"
+                  className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer shrink-0 inline-flex items-center gap-1.5"
                 >
-                  {language === 'bn' ? '🔊 সাউন্ড চালু করুন' : '🔊 Enable Sound'}
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span>{language === 'bn' ? 'সাউন্ড চালু করুন' : 'Enable Sound'}</span>
                 </button>
               </div>
             )}
@@ -967,8 +970,9 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
             {/* Quick Action Controls & Contact Shortcuts */}
             <div className="w-full space-y-3 pt-4 border-t border-slate-800">
               <div className="flex flex-wrap items-center justify-center gap-2">
-                <span className="text-xs font-bold text-slate-400 mr-1">
-                  {language === 'bn' ? '📞 দ্রুত কল:' : '📞 Quick Dial:'}
+                <span className="text-xs font-bold text-slate-400 mr-1 inline-flex items-center gap-1">
+                  <Phone className="w-3.5 h-3.5" />
+                  <span>{language === 'bn' ? 'দ্রুত কল:' : 'Quick Dial:'}</span>
                 </span>
                 {contacts.slice(0, 3).map(c => (
                   <button
@@ -996,7 +1000,7 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
                   className="text-xs px-3 py-1.5 rounded-full bg-red-900/80 hover:bg-red-800 text-white font-black border border-red-700 transition-colors flex items-center gap-1 cursor-pointer"
                 >
                   <Phone className="w-3 h-3 text-red-300 animate-bounce" />
-                  <span>{language === 'bn' ? '🚨 ৯৯৯ জাতীয় সেবা' : '🚨 999 Emergency'}</span>
+                  <span>{language === 'bn' ? '৯৯৯ জাতীয় সেবা' : '999 Emergency'}</span>
                 </button>
               </div>
 
@@ -1059,7 +1063,7 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
                           <div className="mt-3 p-4 rounded-2xl bg-gradient-to-r from-emerald-700 to-teal-800 text-white space-y-3 border-2 border-amber-400 shadow-xl">
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-xs font-black uppercase tracking-wider text-slate-950 bg-amber-400 px-3 py-1 rounded-full shadow">
-                                {language === 'bn' ? '🚨 ডায়াল করুন' : '🚨 DIRECT DIAL'}
+                                {language === 'bn' ? 'ডায়াল করুন' : 'DIRECT DIAL'}
                               </span>
                               <span className="text-xl sm:text-3xl font-black font-mono text-amber-300 tracking-wider drop-shadow-sm">{call.phone}</span>
                             </div>
@@ -1072,7 +1076,7 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
                               className="w-full py-3.5 px-5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-lg sm:text-xl flex items-center justify-center gap-2 shadow-lg cursor-pointer transition-transform active:scale-95 border-2 border-white"
                             >
                               <Phone className="w-6 h-6 text-slate-950 animate-bounce" />
-                              <span>{language === 'bn' ? '📞 চাপ দিন - সরাসরি কল ডায়াল করুন' : '📞 Tap to Dial Now'}</span>
+                              <span>{language === 'bn' ? 'চাপ দিন - সরাসরি কল ডায়াল করুন' : 'Tap to Dial Now'}</span>
                             </a>
                           </div>
                         );
@@ -1112,21 +1116,24 @@ export const VoiceCompanionModal: React.FC<VoiceCompanionModalProps> = ({
             <div className="px-6 py-3 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-2">
               <button
                 onClick={() => handleSendMessage(language === 'bn' ? 'আজ আমার কি কি ওষুধ খাওয়ার আছে?' : 'What medicines should I take today?')}
-                className="text-xs px-3 py-1.5 rounded-full bg-teal-50 hover:bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-200 font-bold transition-colors cursor-pointer"
+                className="text-xs px-3 py-1.5 rounded-full bg-teal-50 hover:bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-200 font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5"
               >
-                {language === 'bn' ? '💊 আমার আজকের ওষুধগুলো কি?' : '💊 What medicines do I take today?'}
+                <Pill className="w-3.5 h-3.5" />
+                <span>{language === 'bn' ? 'আমার আজকের ওষুধগুলো কি?' : 'What medicines do I take today?'}</span>
               </button>
               <button
                 onClick={() => handleSendMessage(language === 'bn' ? 'আমার ছেলেকে কল করো' : 'Call my son')}
-                className="text-xs px-3 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200 font-bold transition-colors cursor-pointer"
+                className="text-xs px-3 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200 font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5"
               >
-                {language === 'bn' ? '📞 আমার ছেলেকে কল করো' : '📞 Call my son'}
+                <Phone className="w-3.5 h-3.5" />
+                <span>{language === 'bn' ? 'আমার ছেলেকে কল করো' : 'Call my son'}</span>
               </button>
               <button
                 onClick={() => handleSendMessage(language === 'bn' ? 'আজকের রিমাইন্ডারগুলো কি কি?' : 'Read today reminders')}
-                className="text-xs px-3 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200 font-bold transition-colors cursor-pointer"
+                className="text-xs px-3 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200 font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5"
               >
-                {language === 'bn' ? '⏰ আজকের রিমাইন্ডার' : '⏰ Read reminders'}
+                <Clock className="w-3.5 h-3.5" />
+                <span>{language === 'bn' ? 'আজকের রিমাইন্ডার' : 'Read reminders'}</span>
               </button>
             </div>
           </>

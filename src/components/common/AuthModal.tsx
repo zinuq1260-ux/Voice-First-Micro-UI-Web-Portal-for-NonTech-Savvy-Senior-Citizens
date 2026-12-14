@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Heart, ShieldCheck, Copy, Check, Link2, Sparkles, ArrowLeftRight } from 'lucide-react';
+import { X, Heart, ShieldCheck, Copy, Check, Link2, Sparkles, ArrowLeftRight, User as UserIcon, Users } from 'lucide-react';
 import { Language, User, UserRole } from '../../types';
 import { firestoreCareService } from '../../services/firestoreCareService';
 
@@ -266,7 +266,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/50'
                     }`}
                   >
-                    <span className="text-2xl">👵</span>
+                    <UserIcon className="w-6 h-6" />
                     <span>{isBn ? 'সিনিয়র সিটিজেন' : 'Senior Citizen'}</span>
                   </button>
                   <button
@@ -278,7 +278,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/50'
                     }`}
                   >
-                    <span className="text-2xl">👨‍👩‍👧</span>
+                    <Users className="w-6 h-6" />
                     <span>{isBn ? 'পরিবার সদস্য' : 'Family Member'}</span>
                   </button>
                 </div>

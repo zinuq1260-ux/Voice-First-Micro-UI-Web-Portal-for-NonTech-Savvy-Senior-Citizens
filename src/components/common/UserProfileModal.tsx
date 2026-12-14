@@ -255,33 +255,36 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           <div className="flex items-center gap-1.5 p-1 bg-slate-200/80 dark:bg-slate-800 rounded-2xl">
             <button
               onClick={() => setActiveTab('info')}
-              className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                 activeTab === 'info'
                   ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-sm font-black'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              {isBn ? '👤 ব্যক্তিগত তথ্য' : '👤 Personal Info'}
+              <UserIcon className="w-3.5 h-3.5" />
+              <span>{isBn ? 'ব্যক্তিগত তথ্য' : 'Personal Info'}</span>
             </button>
             <button
               onClick={() => setActiveTab('medical')}
-              className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                 activeTab === 'medical'
                   ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-sm font-black'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              {isBn ? '🩸 স্বাস্থ্য ও রক্ত তথ্য' : '🩸 Medical & Doctor'}
+              <Droplets className="w-3.5 h-3.5" />
+              <span>{isBn ? 'স্বাস্থ্য ও রক্ত তথ্য' : 'Medical & Doctor'}</span>
             </button>
             <button
               onClick={() => setActiveTab('card')}
-              className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                 activeTab === 'card'
                   ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-sm font-black'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              {isBn ? '🪪 হেলথ আইডি' : '🪪 Medical Card'}
+              <FileText className="w-3.5 h-3.5" />
+              <span>{isBn ? 'হেলথ আইডি' : 'Medical Card'}</span>
             </button>
           </div>
 

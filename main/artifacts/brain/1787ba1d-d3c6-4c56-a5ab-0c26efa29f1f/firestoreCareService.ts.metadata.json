@@ -1,0 +1,5 @@
+{
+  "summary":  "Complete Firestore database service (src/services/firestoreCareService.ts) with Google Sign-In, per-user Care Space CRUD, real-time sync, and Admin overview queries.",
+  "updatedAt":  "2026-11-27T07:14:32.227195795Z",
+  "userFacing":  true
+}

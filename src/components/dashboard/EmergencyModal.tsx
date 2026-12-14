@@ -207,7 +207,7 @@ export const EmergencyModal: React.FC<EmergencyModalProps> = ({
         {/* Title */}
         <div className="space-y-2">
           <h2 className="text-3xl sm:text-4xl font-black tracking-tight">
-            {language === 'bn' ? '🚨 জরুরী অবস্থা SOS অ্যালার্ট সক্রিয়!' : '🚨 EMERGENCY SOS ALERT ACTIVE'}
+            {language === 'bn' ? 'জরুরী অবস্থা SOS অ্যালার্ট সক্রিয়!' : 'EMERGENCY SOS ALERT ACTIVE'}
           </h2>
           <p className="text-base sm:text-lg text-red-100 font-medium max-w-xl mx-auto">
             {language === 'bn'
@@ -247,7 +247,7 @@ export const EmergencyModal: React.FC<EmergencyModalProps> = ({
           <div className="flex items-center justify-between">
             <h4 className="text-lg font-black text-amber-300 flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-amber-300" />
-              <span>{language === 'bn' ? '🇧🇩 বাংলাদেশ সরকারি জরুরী হেল্পলাইনসমূহ:' : '🇧🇩 Bangladesh Emergency National Helplines:'}</span>
+              <span>{language === 'bn' ? 'বাংলাদেশ সরকারি জরুরী হেল্পলাইনসমূহ:' : 'Bangladesh Emergency National Helplines:'}</span>
             </h4>
           </div>
 
@@ -275,7 +275,7 @@ export const EmergencyModal: React.FC<EmergencyModalProps> = ({
         <div className="space-y-3 pt-4 border-t border-red-800 text-left">
           <h4 className="text-lg font-black text-red-200 flex items-center gap-2">
             <Phone className="w-5 h-5 text-red-300" />
-            <span>{language === 'bn' ? '👨‍👩‍👧 পরিবারের জরুরি যোগাযোগসমূহ (Family Contacts):' : '👨‍👩‍👧 Family Emergency Contacts:'}</span>
+            <span>{language === 'bn' ? 'পরিবারের জরুরি যোগাযোগসমূহ (Family Contacts):' : 'Family Emergency Contacts:'}</span>
           </h4>
 
           {familyEmergencyContacts.length > 0 ? (

@@ -1,0 +1,5 @@
+{
+  "summary":  "Hardened Firestore security rules (firestore.rules) governing per-user care spaces, invite linking, and admin read access.",
+  "updatedAt":  "2026-11-27T07:14:32.094864382Z",
+  "userFacing":  true
+}

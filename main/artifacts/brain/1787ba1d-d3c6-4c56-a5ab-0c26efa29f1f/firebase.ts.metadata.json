@@ -1,0 +1,5 @@
+{
+  "summary":  "Firebase SDK initialization, Google Auth provider, Firestore long-polling setup, and error handling helpers (src/firebase.ts).",
+  "updatedAt":  "2026-11-27T07:13:14.187034872Z",
+  "userFacing":  true
+}

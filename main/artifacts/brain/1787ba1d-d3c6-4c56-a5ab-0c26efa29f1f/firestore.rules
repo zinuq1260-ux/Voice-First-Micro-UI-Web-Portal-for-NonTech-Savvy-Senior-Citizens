@@ -1,0 +1,795 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================
+    // Global Security Primitives
+    // =========================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isVerifiedAdminEmail() {
+      return isVerifiedUser() && request.auth.token.email == 'zinuqhasan@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerifiedAdminEmail() ||
+        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 16 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isSpaceMember(spaceId) {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/careSpaces/$(spaceId)/members/$(request.auth.uid));
+    }
+
+    function isSpaceOwner(spaceId) {
+      return isVerifiedUser() &&
+        spaceId == request.auth.uid &&
+        exists(/databases/$(database)/documents/careSpaces/$(spaceId)/members/$(request.auth.uid));
+    }
+
+    // =========================================================
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // =========================================================
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role', 'activeSpaceId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'email', 'role', 'activeSpaceId', 'careLinkCode', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.role in ['senior', 'family'] &&
+        isValidId(data.activeSpaceId) &&
+        (!('careLinkCode' in data) || isValidInviteCode(data.careLinkCode)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserSettings(data) {
+      return data.keys().hasAll(['uid', 'language', 'voiceGender', 'textSize', 'voiceVolume', 'speechRate', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid', 'language', 'voiceGender', 'textSize', 'voiceVolume', 'speechRate',
+          'darkMode', 'highContrast', 'bengaliVoiceEnabled', 'familyVoiceEnabled',
+          'ttsRate', 'ttsPitch', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.language in ['en', 'bn'] &&
+        data.voiceGender in ['female', 'male'] &&
+        data.textSize in ['low', 'normal', 'large', 'xlarge', 'ultra'] &&
+        data.voiceVolume is number && data.voiceVolume >= 0 && data.voiceVolume <= 3 &&
+        data.speechRate is number && data.speechRate >= 0.5 && data.speechRate <= 2 &&
+        (!('darkMode' in data) || data.darkMode is bool) &&
+        (!('highContrast' in data) || data.highContrast is bool) &&
+        (!('bengaliVoiceEnabled' in data) || data.bengaliVoiceEnabled is bool) &&
+        (!('familyVoiceEnabled' in data) || data.familyVoiceEnabled is bool) &&
+        (!('ttsRate' in data) || (data.ttsRate is number && data.ttsRate >= 0.5 && data.ttsRate <= 2)) &&
+        (!('ttsPitch' in data) || (data.ttsPitch is number && data.ttsPitch >= 0.5 && data.ttsPitch <= 2)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCareInvite(data) {
+      return data.keys().hasAll(['inviteCode', 'spaceId', 'ownerUid', 'seniorName', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['inviteCode', 'spaceId', 'ownerUid', 'seniorName', 'active', 'createdAt', 'updatedAt']) &&
+        isValidInviteCode(data.inviteCode) &&
+        isValidId(data.spaceId) &&
+        isValidId(data.ownerUid) &&
+        data.spaceId == data.ownerUid &&
+        data.seniorName is string && data.seniorName.size() >= 1 && data.seniorName.size() <= 120 &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCareSpace(data) {
+      return data.keys().hasAll(['spaceId', 'ownerUid', 'seniorName', 'inviteCode', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['spaceId', 'ownerUid', 'seniorName', 'inviteCode', 'createdAt', 'updatedAt']) &&
+        isValidId(data.spaceId) &&
+        isValidId(data.ownerUid) &&
+        data.spaceId == data.ownerUid &&
+        data.seniorName is string && data.seniorName.size() >= 1 && data.seniorName.size() <= 120 &&
+        isValidInviteCode(data.inviteCode) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSpaceMember(data) {
+      return data.keys().hasAll(['uid', 'spaceId', 'memberRole', 'displayName', 'inviteCode', 'joinedAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'spaceId', 'memberRole', 'displayName', 'inviteCode', 'joinedAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        isValidId(data.spaceId) &&
+        data.memberRole in ['senior', 'family'] &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        isValidInviteCode(data.inviteCode) &&
+        data.joinedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMedicalProfile(data, spaceId) {
+      return data.keys().hasAll(['spaceId', 'ownerUid', 'name', 'bloodGroup', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'spaceId', 'ownerUid', 'name', 'age', 'gender', 'bloodGroup',
+          'phone', 'emergencyPhone', 'emergencyContactName', 'location',
+          'medicalConditions', 'allergies', 'doctorName', 'doctorPhone',
+          'hospitalName', 'avatarUrl', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.spaceId) &&
+        data.spaceId == spaceId &&
+        isValidId(data.ownerUid) &&
+        data.ownerUid == spaceId &&
+        data.name is string && data.name.size() <= 120 &&
+        (!('age' in data) || (data.age is string && data.age.size() <= 20)) &&
+        (!('gender' in data) || (data.gender is string && data.gender.size() <= 40)) &&
+        data.bloodGroup in ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'] &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('emergencyPhone' in data) || (data.emergencyPhone is string && data.emergencyPhone.size() <= 40)) &&
+        (!('emergencyContactName' in data) || (data.emergencyContactName is string && data.emergencyContactName.size() <= 120)) &&
+        (!('location' in data) || (data.location is string && data.location.size() <= 300)) &&
+        (!('medicalConditions' in data) || (data.medicalConditions is string && data.medicalConditions.size() <= 1000)) &&
+        (!('allergies' in data) || (data.allergies is string && data.allergies.size() <= 500)) &&
+        (!('doctorName' in data) || (data.doctorName is string && data.doctorName.size() <= 120)) &&
+        (!('doctorPhone' in data) || (data.doctorPhone is string && data.doctorPhone.size() <= 40)) &&
+        (!('hospitalName' in data) || (data.hospitalName is string && data.hospitalName.size() <= 200)) &&
+        (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 250000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMedicine(data, spaceId, medId) {
+      return data.keys().hasAll(['id', 'spaceId', 'ownerUid', 'createdByUid', 'name', 'dosage', 'timeSlot', 'time', 'taken', 'color', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'spaceId', 'ownerUid', 'createdByUid', 'name', 'dosage', 'timeSlot', 'time', 'instructions', 'taken', 'takenAt', 'color', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) && data.id == medId &&
+        isValidId(data.spaceId) && data.spaceId == spaceId &&
+        isValidId(data.ownerUid) && data.ownerUid == spaceId &&
+        isValidId(data.createdByUid) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        data.dosage is string && data.dosage.size() >= 1 && data.dosage.size() <= 100 &&
+        data.timeSlot in ['Morning', 'Afternoon', 'Evening', 'Night'] &&
+        data.time is string && data.time.size() >= 1 && data.time.size() <= 40 &&
+        (!('instructions' in data) || (data.instructions is string && data.instructions.size() <= 300)) &&
+        data.taken is bool &&
+        (!('takenAt' in data) || (data.takenAt is string && data.takenAt.size() <= 40)) &&
+        data.color is string && data.color.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReminder(data, spaceId, remId) {
+      return data.keys().hasAll(['id', 'spaceId', 'ownerUid', 'createdByUid', 'title', 'titleBn', 'time', 'type', 'completed', 'date', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'spaceId', 'ownerUid', 'createdByUid', 'title', 'titleBn', 'time', 'type', 'completed', 'date', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) && data.id == remId &&
+        isValidId(data.spaceId) && data.spaceId == spaceId &&
+        isValidId(data.ownerUid) && data.ownerUid == spaceId &&
+        isValidId(data.createdByUid) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.titleBn is string && data.titleBn.size() <= 200 &&
+        data.time is string && data.time.size() >= 1 && data.time.size() <= 40 &&
+        data.type in ['medicine', 'water', 'appointment', 'exercise', 'checkup'] &&
+        data.completed is bool &&
+        data.date is string && data.date.size() >= 1 && data.date.size() <= 30 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidContact(data, spaceId, contactId) {
+      return data.keys().hasAll(['id', 'spaceId', 'ownerUid', 'createdByUid', 'name', 'relationship', 'relationshipBn', 'phone', 'isEmergency', 'avatarBg', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'spaceId', 'ownerUid', 'createdByUid', 'name', 'relationship', 'relationshipBn', 'phone', 'isEmergency', 'avatarBg', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) && data.id == contactId &&
+        isValidId(data.spaceId) && data.spaceId == spaceId &&
+        isValidId(data.ownerUid) && data.ownerUid == spaceId &&
+        isValidId(data.createdByUid) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.relationship is string && data.relationship.size() >= 1 && data.relationship.size() <= 80 &&
+        data.relationshipBn is string && data.relationshipBn.size() <= 80 &&
+        data.phone is string && data.phone.size() >= 3 && data.phone.size() <= 40 &&
+        data.isEmergency is bool &&
+        data.avatarBg is string && data.avatarBg.size() <= 60 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAIMemory(data, spaceId, memId) {
+      return data.keys().hasAll(['id', 'spaceId', 'ownerUid', 'createdByUid', 'category', 'fact', 'factBn', 'timestamp', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'spaceId', 'ownerUid', 'createdByUid', 'category', 'fact', 'factBn', 'timestamp', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) && data.id == memId &&
+        isValidId(data.spaceId) && data.spaceId == spaceId &&
+        isValidId(data.ownerUid) && data.ownerUid == spaceId &&
+        isValidId(data.createdByUid) &&
+        data.category in ['Health', 'Medication', 'Preference', 'Doctor', 'Family'] &&
+        data.fact is string && data.fact.size() >= 1 && data.fact.size() <= 500 &&
+        data.factBn is string && data.factBn.size() <= 500 &&
+        data.timestamp is string && data.timestamp.size() >= 1 && data.timestamp.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEmergencyLog(data, spaceId, logId) {
+      return data.keys().hasAll(['id', 'spaceId', 'ownerUid', 'triggeredByUid', 'timestamp', 'trigger', 'status', 'familyNotified', 'acknowledged', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'spaceId', 'ownerUid', 'triggeredByUid', 'timestamp', 'trigger', 'status', 'familyNotified', 'acknowledged', 'acknowledgedByUid', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) && data.id == logId &&
+        isValidId(data.spaceId) && data.spaceId == spaceId &&
+        isValidId(data.ownerUid) && data.ownerUid == spaceId &&
+        isValidId(data.triggeredByUid) &&
+        data.timestamp is string && data.timestamp.size() >= 1 && data.timestamp.size() <= 64 &&
+        data.trigger is string && data.trigger.size() >= 1 && data.trigger.size() <= 240 &&
+        data.status in ['ACTIVE EMERGENCY', 'Notified', 'Dispatched', 'Acknowledged', 'Resolved'] &&
+        data.familyNotified is bool &&
+        data.acknowledged is bool &&
+        (!('acknowledgedByUid' in data) || (data.acknowledgedByUid is string && data.acknowledgedByUid.size() <= 128 && data.acknowledgedByUid.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLocationRecord(data, spaceId) {
+      return data.keys().hasAll(['spaceId', 'ownerUid', 'updatedByUid', 'latitude', 'longitude', 'accuracy', 'address', 'addressBn', 'timestamp', 'updatedAt']) &&
+        data.keys().hasOnly(['spaceId', 'ownerUid', 'updatedByUid', 'latitude', 'longitude', 'accuracy', 'address', 'addressBn', 'timestamp', 'batteryLevel', 'updatedAt']) &&
+        isValidId(data.spaceId) && data.spaceId == spaceId &&
+        isValidId(data.ownerUid) && data.ownerUid == spaceId &&
+        isValidId(data.updatedByUid) &&
+        data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+        data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+        data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 100000 &&
+        data.address is string && data.address.size() <= 400 &&
+        data.addressBn is string && data.addressBn.size() <= 400 &&
+        data.timestamp is string && data.timestamp.size() >= 1 && data.timestamp.size() <= 64 &&
+        (!('batteryLevel' in data) || (data.batteryLevel is number && data.batteryLevel >= 0 && data.batteryLevel <= 100)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVoiceMessage(data, spaceId, msgId) {
+      return data.keys().hasAll(['id', 'spaceId', 'ownerUid', 'senderUid', 'sender', 'audioData', 'timestamp', 'read', 'archived', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'spaceId', 'ownerUid', 'senderUid', 'sender', 'audioData', 'timestamp', 'read', 'archived', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) && data.id == msgId &&
+        isValidId(data.spaceId) && data.spaceId == spaceId &&
+        isValidId(data.ownerUid) && data.ownerUid == spaceId &&
+        isValidId(data.senderUid) &&
+        data.sender in ['senior', 'family'] &&
+        data.audioData is string && data.audioData.size() >= 20 && data.audioData.size() <= 750000 &&
+        data.timestamp is string && data.timestamp.size() >= 1 && data.timestamp.size() <= 64 &&
+        data.read is bool &&
+        data.archived is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMoodTrend(data, spaceId, trendId) {
+      return data.keys().hasAll(['date', 'spaceId', 'ownerUid', 'recordedByUid', 'sentiment', 'score', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['date', 'spaceId', 'ownerUid', 'recordedByUid', 'sentiment', 'score', 'createdAt', 'updatedAt']) &&
+        isValidId(trendId) &&
+        data.date is string && data.date.size() >= 8 && data.date.size() <= 20 && data.date.matches('^[0-9\\-]+$') &&
+        data.date == trendId &&
+        isValidId(data.spaceId) && data.spaceId == spaceId &&
+        isValidId(data.ownerUid) && data.ownerUid == spaceId &&
+        isValidId(data.recordedByUid) &&
+        data.sentiment in ['Happy', 'Neutral', 'Sad', 'Anxious', 'Angry'] &&
+        data.score is number && data.score >= 1 && data.score <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // =========================================================
+    // Collection Rules
+    // =========================================================
+
+    // 0. Platform Administrators (Server/Console managed only)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isVerifiedAdminEmail();
+      allow write: if false;
+    }
+
+    // 1. Private User Account & Per-User Accessibility Settings
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isVerifiedAdminEmail();
+
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserAccount(incoming()) &&
+        (incoming().activeSpaceId == request.auth.uid || isSpaceMember(incoming().activeSpaceId)) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserAccount(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (incoming().activeSpaceId == request.auth.uid || isSpaceMember(incoming().activeSpaceId)) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'activeSpaceId', 'careLinkCode', 'updatedAt']);
+
+      allow delete: if false;
+
+      match /settings/{settingId} {
+        allow get: if isValidId(userId) && isValidId(settingId) && (isOwner(userId) || isAdmin());
+        allow list: if isVerifiedAdminEmail();
+
+        allow create: if isValidId(userId) &&
+          isValidId(settingId) &&
+          settingId == 'app' &&
+          isOwner(userId) &&
+          isValidUserSettings(incoming()) &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) &&
+          isValidId(settingId) &&
+          settingId == 'app' &&
+          isOwner(userId) &&
+          isValidUserSettings(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'language', 'voiceGender', 'textSize', 'voiceVolume', 'speechRate',
+            'darkMode', 'highContrast', 'bengaliVoiceEnabled', 'familyVoiceEnabled',
+            'ttsRate', 'ttsPitch', 'updatedAt'
+          ]);
+
+        allow delete: if false;
+      }
+    }
+
+    // 2. Zero-PII Care Invite Codes
+    match /careInvites/{inviteCode} {
+      allow get: if isVerifiedUser() && isValidInviteCode(inviteCode);
+      allow list: if isVerifiedAdminEmail();
+
+      allow create: if isVerifiedUser() &&
+        isValidInviteCode(inviteCode) &&
+        isValidCareInvite(incoming()) &&
+        incoming().inviteCode == inviteCode &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().spaceId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidInviteCode(inviteCode) &&
+        isValidCareInvite(incoming()) &&
+        existing().ownerUid == request.auth.uid &&
+        incoming().inviteCode == existing().inviteCode &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().spaceId == existing().spaceId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['seniorName', 'active', 'updatedAt']);
+
+      allow delete: if isVerifiedUser() &&
+        isValidInviteCode(inviteCode) &&
+        existing().ownerUid == request.auth.uid;
+    }
+
+    // 3. Master Care Space & Subcollections
+    match /careSpaces/{spaceId} {
+      allow get: if isValidId(spaceId) && (isSpaceMember(spaceId) || isAdmin());
+      allow list: if isVerifiedAdminEmail();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(spaceId) &&
+        spaceId == request.auth.uid &&
+        isValidCareSpace(incoming()) &&
+        incoming().spaceId == spaceId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/careSpaces/$(spaceId)/members/$(request.auth.uid));
+
+      allow update: if isVerifiedUser() &&
+        isValidId(spaceId) &&
+        isSpaceOwner(spaceId) &&
+        isValidCareSpace(incoming()) &&
+        incoming().spaceId == existing().spaceId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['seniorName', 'inviteCode', 'updatedAt']);
+
+      allow delete: if false;
+
+      // 3a. Master Gate Membership Subcollection
+      match /members/{memberUid} {
+        allow get: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(memberUid) &&
+          (memberUid == request.auth.uid || isSpaceOwner(spaceId) || isAdmin());
+
+        allow list: if isVerifiedAdminEmail() || (
+          isVerifiedUser() &&
+          resource.data.spaceId == spaceId &&
+          (resource.data.uid == request.auth.uid || spaceId == request.auth.uid)
+        );
+
+        allow create: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(memberUid) &&
+          memberUid == request.auth.uid &&
+          isValidSpaceMember(incoming()) &&
+          incoming().spaceId == spaceId &&
+          incoming().joinedAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (
+            // Action: Owner bootstrapping own Care Space atomically
+            (
+              spaceId == request.auth.uid &&
+              incoming().memberRole == 'senior' &&
+              existsAfter(/databases/$(database)/documents/careSpaces/$(spaceId))
+            ) ||
+            // Action: Family member linking with valid active Care Invite code
+            (
+              incoming().memberRole == 'family' &&
+              exists(/databases/$(database)/documents/careInvites/$(incoming().inviteCode)) &&
+              get(/databases/$(database)/documents/careInvites/$(incoming().inviteCode)).data.spaceId == spaceId &&
+              get(/databases/$(database)/documents/careInvites/$(incoming().inviteCode)).data.active == true
+            )
+          );
+
+        allow update: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(memberUid) &&
+          memberUid == request.auth.uid &&
+          isValidSpaceMember(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().spaceId == existing().spaceId &&
+          incoming().memberRole == existing().memberRole &&
+          incoming().inviteCode == existing().inviteCode &&
+          incoming().joinedAt == existing().joinedAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(memberUid) &&
+          memberUid != spaceId &&
+          (isSpaceOwner(spaceId) || memberUid == request.auth.uid || isAdmin());
+      }
+
+      // 3b. Medical Profile (Single doc: main)
+      match /medicalProfile/{profileId} {
+        allow get: if isValidId(spaceId) && isValidId(profileId) && (isSpaceMember(spaceId) || isAdmin());
+        allow list: if isVerifiedAdminEmail();
+
+        allow create: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(profileId) &&
+          profileId == 'main' &&
+          isValidMedicalProfile(incoming(), spaceId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isSpaceMember(spaceId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(profileId) &&
+          profileId == 'main' &&
+          isValidMedicalProfile(incoming(), spaceId) &&
+          incoming().spaceId == existing().spaceId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isSpaceMember(spaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'age', 'gender', 'bloodGroup', 'phone', 'emergencyPhone',
+            'emergencyContactName', 'location', 'medicalConditions', 'allergies',
+            'doctorName', 'doctorPhone', 'hospitalName', 'avatarUrl', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(spaceId) && isValidId(profileId) && isSpaceOwner(spaceId);
+      }
+
+      // 3c. Medicines
+      match /medicines/{medicineId} {
+        allow get: if isValidId(spaceId) && isValidId(medicineId) && (isSpaceMember(spaceId) || isAdmin());
+        allow list: if isVerifiedAdminEmail() || (isVerifiedUser() && resource.data.spaceId == spaceId && isSpaceMember(spaceId));
+
+        allow create: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(medicineId) &&
+          isValidMedicine(incoming(), spaceId, medicineId) &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isSpaceMember(spaceId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(medicineId) &&
+          isValidMedicine(incoming(), spaceId, medicineId) &&
+          incoming().id == existing().id &&
+          incoming().spaceId == existing().spaceId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isSpaceMember(spaceId) &&
+          (
+            // Action: Mark Taken / Untaken
+            incoming().diff(existing()).affectedKeys().hasOnly(['taken', 'takenAt', 'updatedAt']) ||
+            // Action: Edit Medication Details
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'dosage', 'timeSlot', 'time', 'instructions', 'color', 'updatedAt'])
+          );
+
+        allow delete: if isValidId(spaceId) && isValidId(medicineId) && isSpaceMember(spaceId);
+      }
+
+      // 3d. Reminders
+      match /reminders/{reminderId} {
+        allow get: if isValidId(spaceId) && isValidId(reminderId) && (isSpaceMember(spaceId) || isAdmin());
+        allow list: if isVerifiedAdminEmail() || (isVerifiedUser() && resource.data.spaceId == spaceId && isSpaceMember(spaceId));
+
+        allow create: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(reminderId) &&
+          isValidReminder(incoming(), spaceId, reminderId) &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isSpaceMember(spaceId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(reminderId) &&
+          isValidReminder(incoming(), spaceId, reminderId) &&
+          incoming().id == existing().id &&
+          incoming().spaceId == existing().spaceId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isSpaceMember(spaceId) &&
+          (
+            // Action: Toggle Completed
+            incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'updatedAt']) ||
+            // Action: Edit Reminder
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'titleBn', 'time', 'type', 'date', 'updatedAt'])
+          );
+
+        allow delete: if isValidId(spaceId) && isValidId(reminderId) && isSpaceMember(spaceId);
+      }
+
+      // 3e. Contacts
+      match /contacts/{contactId} {
+        allow get: if isValidId(spaceId) && isValidId(contactId) && (isSpaceMember(spaceId) || isAdmin());
+        allow list: if isVerifiedAdminEmail() || (isVerifiedUser() && resource.data.spaceId == spaceId && isSpaceMember(spaceId));
+
+        allow create: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(contactId) &&
+          isValidContact(incoming(), spaceId, contactId) &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isSpaceMember(spaceId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(contactId) &&
+          isValidContact(incoming(), spaceId, contactId) &&
+          incoming().id == existing().id &&
+          incoming().spaceId == existing().spaceId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isSpaceMember(spaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'relationship', 'relationshipBn', 'phone', 'isEmergency', 'avatarBg', 'updatedAt']);
+
+        allow delete: if isValidId(spaceId) && isValidId(contactId) && isSpaceMember(spaceId);
+      }
+
+      // 3f. AI Long-Term Memories
+      match /memories/{memoryId} {
+        allow get: if isValidId(spaceId) && isValidId(memoryId) && (isSpaceMember(spaceId) || isAdmin());
+        allow list: if isVerifiedAdminEmail() || (isVerifiedUser() && resource.data.spaceId == spaceId && isSpaceMember(spaceId));
+
+        allow create: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(memoryId) &&
+          isValidAIMemory(incoming(), spaceId, memoryId) &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isSpaceMember(spaceId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(memoryId) &&
+          isValidAIMemory(incoming(), spaceId, memoryId) &&
+          incoming().id == existing().id &&
+          incoming().spaceId == existing().spaceId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isSpaceMember(spaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['category', 'fact', 'factBn', 'updatedAt']);
+
+        allow delete: if isValidId(spaceId) && isValidId(memoryId) && isSpaceMember(spaceId);
+      }
+
+      // 3g. Emergency SOS Logs (with Terminal State Locking)
+      match /emergencyLogs/{logId} {
+        allow get: if isValidId(spaceId) && isValidId(logId) && (isSpaceMember(spaceId) || isAdmin());
+        allow list: if isVerifiedAdminEmail() || (isVerifiedUser() && resource.data.spaceId == spaceId && isSpaceMember(spaceId));
+
+        allow create: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(logId) &&
+          isValidEmergencyLog(incoming(), spaceId, logId) &&
+          incoming().triggeredByUid == request.auth.uid &&
+          incoming().status == 'ACTIVE EMERGENCY' &&
+          incoming().acknowledged == false &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isSpaceMember(spaceId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(logId) &&
+          isValidEmergencyLog(incoming(), spaceId, logId) &&
+          (existing().status != 'Resolved' || isAdmin()) &&
+          incoming().id == existing().id &&
+          incoming().spaceId == existing().spaceId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().triggeredByUid == existing().triggeredByUid &&
+          incoming().timestamp == existing().timestamp &&
+          incoming().trigger == existing().trigger &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (isSpaceMember(spaceId) || isAdmin()) &&
+          (
+            // Action: Acknowledge Active SOS
+            (
+              incoming().status == 'Acknowledged' &&
+              incoming().acknowledged == true &&
+              incoming().acknowledgedByUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acknowledged', 'acknowledgedByUid', 'updatedAt'])
+            ) ||
+            // Action: Resolve SOS (Terminal)
+            (
+              incoming().status == 'Resolved' &&
+              incoming().acknowledged == true &&
+              incoming().acknowledgedByUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acknowledged', 'acknowledgedByUid', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isValidId(spaceId) && isValidId(logId) && isSpaceMember(spaceId);
+      }
+
+      // 3h. Live GPS Location (Single doc: current)
+      match /locations/{locationId} {
+        allow get: if isValidId(spaceId) && isValidId(locationId) && (isSpaceMember(spaceId) || isAdmin());
+        allow list: if isVerifiedAdminEmail();
+
+        allow create: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(locationId) &&
+          locationId == 'current' &&
+          isValidLocationRecord(incoming(), spaceId) &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          isSpaceMember(spaceId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(locationId) &&
+          locationId == 'current' &&
+          isValidLocationRecord(incoming(), spaceId) &&
+          incoming().spaceId == existing().spaceId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          isSpaceMember(spaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'updatedByUid', 'latitude', 'longitude', 'accuracy',
+            'address', 'addressBn', 'timestamp', 'batteryLevel', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(spaceId) && isValidId(locationId) && isSpaceOwner(spaceId);
+      }
+
+      // 3i. Voice Messages
+      match /voiceMessages/{messageId} {
+        allow get: if isValidId(spaceId) && isValidId(messageId) && (isSpaceMember(spaceId) || isAdmin());
+        allow list: if isVerifiedAdminEmail() || (isVerifiedUser() && resource.data.spaceId == spaceId && isSpaceMember(spaceId));
+
+        allow create: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(messageId) &&
+          isValidVoiceMessage(incoming(), spaceId, messageId) &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().read == false &&
+          incoming().archived == false &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isSpaceMember(spaceId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(messageId) &&
+          isValidVoiceMessage(incoming(), spaceId, messageId) &&
+          incoming().id == existing().id &&
+          incoming().spaceId == existing().spaceId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().senderUid == existing().senderUid &&
+          incoming().sender == existing().sender &&
+          incoming().audioData == existing().audioData &&
+          incoming().timestamp == existing().timestamp &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isSpaceMember(spaceId) &&
+          (
+            // Action: Mark Read
+            (incoming().read == true && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt'])) ||
+            // Action: Archive / Unarchive
+            (incoming().diff(existing()).affectedKeys().hasOnly(['archived', 'updatedAt']))
+          );
+
+        allow delete: if isValidId(spaceId) && isValidId(messageId) && isSpaceMember(spaceId);
+      }
+
+      // 3j. Mood Trends
+      match /moodTrends/{trendId} {
+        allow get: if isValidId(spaceId) && isValidId(trendId) && (isSpaceMember(spaceId) || isAdmin());
+        allow list: if isVerifiedAdminEmail() || (isVerifiedUser() && resource.data.spaceId == spaceId && isSpaceMember(spaceId));
+
+        allow create: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(trendId) &&
+          isValidMoodTrend(incoming(), spaceId, trendId) &&
+          incoming().recordedByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isSpaceMember(spaceId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(spaceId) &&
+          isValidId(trendId) &&
+          isValidMoodTrend(incoming(), spaceId, trendId) &&
+          incoming().date == existing().date &&
+          incoming().spaceId == existing().spaceId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().recordedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          isSpaceMember(spaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['recordedByUid', 'sentiment', 'score', 'updatedAt']);
+
+        allow delete: if isValidId(spaceId) && isValidId(trendId) && isSpaceMember(spaceId);
+      }
+    }
+  }
+}

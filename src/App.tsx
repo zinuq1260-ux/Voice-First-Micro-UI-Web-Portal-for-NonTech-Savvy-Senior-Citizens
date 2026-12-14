@@ -478,7 +478,7 @@ export default function App() {
     await firestoreCareService.triggerEmergency(
       authCtx.spaceId,
       authCtx.uid,
-      '🚨 Family Portal Test Emergency SOS Alert'
+      'Family Portal Test Emergency SOS Alert'
     );
   };
 

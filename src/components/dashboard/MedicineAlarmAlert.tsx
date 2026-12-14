@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ShieldAlert, Volume2, BellRing, CheckCircle2, Clock, X, VolumeX, Sparkles, AlertTriangle } from 'lucide-react';
+import { ShieldAlert, Volume2, BellRing, CheckCircle2, Clock, X, VolumeX, Sparkles, AlertTriangle, Pill, Info } from 'lucide-react';
 import { Medicine, Language, VoiceGender } from '../../types';
 import { translateToBengaliText } from '../../utils/bengaliTranslator';
 
@@ -322,7 +322,7 @@ export const MedicineAlarmAlert: React.FC<MedicineAlarmAlertProps> = ({
 
         <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-red-500/30 border border-red-400 text-red-200 text-xs font-black uppercase tracking-wider mb-3">
           <AlertTriangle className="w-4 h-4 text-amber-300" />
-          <span>{language === 'bn' ? '🚨 জরুরী ওষুধ সতর্কবার্তা' : '🚨 EMERGENCY MEDICINE ALARM'}</span>
+          <span>{language === 'bn' ? 'জরুরী ওষুধ সতর্কবার্তা' : 'EMERGENCY MEDICINE ALARM'}</span>
         </div>
 
         <h3 className="text-3xl font-black text-white tracking-tight leading-tight">
@@ -334,13 +334,15 @@ export const MedicineAlarmAlert: React.FC<MedicineAlarmAlertProps> = ({
             <span className="text-xs font-bold text-red-400 uppercase tracking-wider">
               {language === 'bn' ? 'ওষুধের নাম' : 'Medicine Name'}
             </span>
-            <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30">
-              ⏰ {dueMedicine.time}
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30">
+              <Clock className="w-3.5 h-3.5" />
+              <span>{dueMedicine.time}</span>
             </span>
           </div>
 
-          <p className="text-2xl font-black text-amber-300">
-            💊 {language === 'bn' ? translateToBengaliText(dueMedicine.name) : dueMedicine.name}
+          <p className="text-2xl font-black text-amber-300 flex items-center gap-2">
+            <Pill className="w-6 h-6 shrink-0" />
+            <span>{language === 'bn' ? translateToBengaliText(dueMedicine.name) : dueMedicine.name}</span>
           </p>
 
           <p className="text-sm font-medium text-slate-300">
@@ -349,8 +351,9 @@ export const MedicineAlarmAlert: React.FC<MedicineAlarmAlertProps> = ({
           </p>
 
           {dueMedicine.instructions && (
-            <p className="text-xs text-slate-400 italic bg-slate-950 p-2.5 rounded-xl border border-slate-700">
-              💡 {language === 'bn' ? translateToBengaliText(dueMedicine.instructions) : dueMedicine.instructions}
+            <p className="text-xs text-slate-400 italic bg-slate-950 p-2.5 rounded-xl border border-slate-700 flex items-start gap-2">
+              <Info className="w-4 h-4 shrink-0 text-amber-300 mt-0.5" />
+              <span>{language === 'bn' ? translateToBengaliText(dueMedicine.instructions) : dueMedicine.instructions}</span>
             </p>
           )}
         </div>

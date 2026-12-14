@@ -7,7 +7,7 @@ import {
   doc,
   getDocFromServer,
 } from 'firebase/firestore';
-import firebaseConfig from '../firebase-applet-config.json';
+import firebaseConfig from '../firebase-config.json';
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const databaseId =

@@ -180,7 +180,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <span className="absolute -top-2 right-2 text-[9px] px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black">
                   Recommended
                 </span>
-                <p className="text-base sm:text-lg">150% 🔊</p>
+                <p className="text-base sm:text-lg">150%</p>
                 <p className="text-[11px] opacity-90">{language === 'bn' ? 'উচ্চ ভলিউম' : 'High Boost'}</p>
               </button>
 
@@ -192,7 +192,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-teal-400 font-bold'
                 }`}
               >
-                <p className="text-base sm:text-lg">200% 📢</p>
+                <p className="text-base sm:text-lg">200%</p>
                 <p className="text-[11px] opacity-90">{language === 'bn' ? 'সর্বোচ্চ বুস্ট' : 'Ultra Loud'}</p>
               </button>
             </div>
@@ -257,7 +257,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-purple-400 font-bold'
                 }`}
               >
-                <div className="text-3xl">👧</div>
+                <div className="w-11 h-11 rounded-xl bg-purple-500/15 flex items-center justify-center shrink-0">
+                  <User className="w-6 h-6" />
+                </div>
                 <div className="text-left">
                   <p className="text-base sm:text-lg font-black">
                     {language === 'bn' ? 'মেয়ে / নারী কন্ঠ' : 'Female Voice'}
@@ -279,7 +281,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-purple-400 font-bold'
                 }`}
               >
-                <div className="text-3xl">👦</div>
+                <div className="w-11 h-11 rounded-xl bg-purple-500/15 flex items-center justify-center shrink-0">
+                  <User className="w-6 h-6" />
+                </div>
                 <div className="text-left">
                   <p className="text-base sm:text-lg font-black">
                     {language === 'bn' ? 'ছেলে / পুরুষ কন্ঠ' : 'Male Voice'}
